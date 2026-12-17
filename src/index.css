@@ -69,8 +69,6 @@ a { color: var(--brand); }
 .btn.primary:hover { background: #1e40af; }
 .btn.pay { background: var(--pay); border-color: var(--pay); color: #fff; }
 .btn.pay:hover { background: #005ea6; }
-.btn.ai { background: linear-gradient(135deg, #4f46e5, #7c3aed); border: 0; color: #fff; padding: 9px 16px; }
-.btn.ai:hover { filter: brightness(1.08); }
 .btn.ghost { background: none; }
 .btn.danger { color: var(--bad); }
 .btn.sm { padding: 5px 10px; font-size: 12.5px; }
@@ -81,18 +79,15 @@ a { color: var(--brand); }
 .badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; white-space: nowrap; line-height: 1.6; }
 .b-proposed, .b-approved { background: var(--warn-soft); color: var(--warn); }
 .b-approved { background: var(--brand-soft); color: var(--brand); }
-.b-follow_up, .b-failed { background: var(--bad-soft); color: var(--bad); }
-.b-self_pay, .b-none, .b-exported { background: var(--gray-soft); color: var(--ink-2); }
-.b-processing { background: var(--brand-soft); color: var(--brand); }
-.b-paid { background: var(--ok-soft); color: var(--ok); }
-.b-ai { background: #efeafe; color: #5b21b6; }
-.b-sample { background: #fff7e0; color: #7a5a00; }
+.b-follow_up { background: var(--bad-soft); color: var(--bad); }
+.b-self_pay { background: var(--gray-soft); color: var(--ink-2); }
+.b-exported { background: var(--ok-soft); color: var(--ok); }
 
-/* ---------- AI report ---------- */
-.ai-card { border-left: 4px solid #7c3aed; }
-.ai-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
-.ai-head h2 { margin: 0; }
-.ai-summary { color: var(--ink-2); margin: 0 0 10px; }
+/* ---------- How awards are proposed ---------- */
+.check-card { border-left: 4px solid #7c3aed; }
+.check-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.check-head h2 { margin: 0; }
+.check-lead { color: var(--ink-2); margin: 0 0 10px; }
 .follow-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .follow-list li { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
 .follow-list button { background: none; border: 0; padding: 0; color: var(--brand); font-weight: 600; white-space: nowrap; }
@@ -121,7 +116,7 @@ a { color: var(--brand); }
 .meter .bar i { display: block; height: 100%; border-radius: 4px; }
 .meter b { min-width: 26px; text-align: right; font-variant-numeric: tabular-nums; }
 .lo { color: var(--bad); font-weight: 600; }
-.ai-note { color: var(--ink-2); white-space: normal; line-height: 1.4; font-size: 12.5px; }
+.check-note { color: var(--ink-2); white-space: normal; line-height: 1.4; font-size: 12.5px; }
 .muted { color: var(--muted); }
 .num { font-variant-numeric: tabular-nums; }
 
@@ -150,11 +145,6 @@ table.amounts { width: 100%; border-collapse: collapse; }
 table.amounts td { padding: 7px 0; border-bottom: 1px solid var(--line); }
 table.amounts td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 table.amounts tr.total td { font-weight: 700; border-bottom: 0; }
-.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-.compare > div { border-radius: 10px; padding: 9px 12px; font-size: 12.5px; }
-.compare b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
-.compare .rule { background: var(--gray-soft); }
-.compare .ai { background: #efeafe; }
 .form-inline { display: grid; gap: 8px; background: var(--bg); border-radius: 10px; padding: 12px; }
 .form-inline label { display: grid; gap: 4px; font-size: 12.5px; color: var(--ink-2); }
 .form-inline input, .form-inline textarea, .field input { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: #fff; width: 100%; }

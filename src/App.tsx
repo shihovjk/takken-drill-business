@@ -52,19 +52,7 @@ export function TopBar({ backend, session, nav, onSignOut }: {
         </div>
       </header>
       {backend.mode === "demo" && <DemoBanner />}
-      {backend.mode === "live" && session.isDemo && session.role === "admin" && <LiveDemoBanner backend={backend} />}
     </>
-  );
-}
-
-// The public demo company on the live backend: real AI and PayPal sandbox, shared by all judges
-function LiveDemoBanner({ backend }: { backend: Backend }) {
-  const { pick } = useI18n();
-  return (
-    <div className="demo-banner">
-      {pick("公開デモ：AIは実際に Claude を呼び、PayPal はサンドボックスで送金します", "Public demo: the AI really calls Claude and PayPal pays in sandbox")}
-      <button onClick={async () => { await backend.resetDemo(); location.reload(); }}>{pick("デモを初期状態に戻す", "Reset demo")}</button>
-    </div>
   );
 }
 

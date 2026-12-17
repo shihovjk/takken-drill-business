@@ -1,7 +1,6 @@
-// Plain checks on the accuracy/speed figures. They are given to the AI as facts, and the server
-// uses them to keep the AI's flags and recommendation consistent with the company rules.
-// The AI still judges effort and pass chance and explains the pattern in words.
-import type { AwardRules } from "./award.ts";
+// Plain checks on the accuracy/speed figures, and the proposal they lead to. The same code runs in
+// the browser (to show the proposal) and on the server (to confirm it), so both always agree.
+import { ruleAward, type AwardProposal, type AwardRules } from "./award.ts";
 import type { Metrics } from "./metrics.ts";
 
 export type Signals = {
@@ -30,19 +29,27 @@ export function signals(m: Metrics, rules: AwardRules): Signals {
   };
 }
 
-const PATTERN: FlagCode[] = ["too_fast_for_accuracy", "guessing", "last_minute_spike"];
+// Patterns that need a person to look before paying; uneven weeks or one weak category are coaching notes
+const PATTERN = ["too_fast_for_accuracy", "guessing", "last_minute_spike"] as const;
+const NOTES = ["inconsistent", "category_gap"] as const;
 
-// Keep only flags whose condition really holds, and make the recommendation follow the rules:
-// below the minimum time -> self_pay; minimum met but a suspicious pattern -> at least follow_up;
-// no suspicious pattern -> no follow_up (uneven weeks or one weak category alone are coaching notes).
-export function reconcile<F extends { code: string }>(
-  rec: "pay" | "follow_up" | "self_pay", flags: F[], s: Signals,
-): { recommendation: "pay" | "follow_up" | "self_pay"; flags: F[] } {
-  const holds = (code: string) => (code === "low_volume" ? !s.meets_min_minutes : !!s[code as keyof Signals]);
-  const kept = flags.filter((f) => holds(f.code));
-  if (!s.meets_min_minutes) return { recommendation: "self_pay", flags: kept };
-  const suspicious = PATTERN.some((c) => s[c as keyof Signals]);
-  if (rec === "self_pay" || (rec === "pay" && suspicious)) return { recommendation: "follow_up", flags: kept };
-  if (rec === "follow_up" && !suspicious) return { recommendation: "pay", flags: kept };
-  return { recommendation: rec, flags: kept };
+export type Proposal = AwardProposal & { status: "proposed" | "follow_up" | "self_pay"; flags: FlagCode[] };
+
+// What to propose for one employee:
+//   below the minimum study time       -> self_pay (a pass bonus is still proposed once they pass)
+//   minimum met but a suspicious pattern -> follow_up (the admin checks before approving)
+//   otherwise                          -> proposed, at the amounts the rules pay
+// passed: null until results are out. textChapters: textbook chapters read.
+export function propose(m: Metrics, rules: AwardRules, passed: boolean | null, textChapters: number): Proposal {
+  const s = signals(m, rules);
+  const flags: FlagCode[] = [
+    ...(s.meets_min_minutes ? [] : ["low_volume" as const]),
+    ...[...PATTERN, ...NOTES].filter((c) => s[c]),
+  ];
+  const amount = ruleAward(m.minutes, rules, passed, textChapters);
+  // Paid only to those who pass, and the result is not out yet: wait as a proposal, not self-pay
+  const waiting = rules.examFeeOnlyIfPassed && passed === null && amount.examFee === 0 && ruleAward(m.minutes, rules, true, textChapters).examFee > 0;
+  const status = s.meets_min_minutes && PATTERN.some((c) => s[c]) ? "follow_up"
+    : amount.examFee + amount.passBonus > 0 || waiting ? "proposed" : "self_pay";
+  return { ...amount, status, flags };
 }

@@ -1,5 +1,5 @@
 // Accuracy and answer-speed figures computed from the per-answer log. These numbers are the only
-// input the AI uses to judge study effort, and the admin grid shows them as they are.
+// input the award checks (signals.ts) use, and the admin grid shows them as they are.
 import { CATEGORIES, type CategoryId, FAST_SEC, SEC_PER_Q, paceDiagnosis } from "./exam.ts";
 
 export type Attempt = {

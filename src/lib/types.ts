@@ -1,39 +1,25 @@
 import type { AwardRules } from "@core/award.ts";
 import type { Attempt, Metrics } from "@core/metrics.ts";
+import type { FlagCode, Proposal } from "@core/signals.ts";
 
 export type Role = "admin" | "employee";
-export type AwardStatus = "proposed" | "follow_up" | "self_pay" | "approved" | "processing" | "paid" | "failed" | "exported";
 export type ExamResult = "pending" | "passed" | "failed";
 
-export type Flag = { code: string; evidence_ja: string; evidence_en: string };
-
-// What the AI returns for one employee (also the shape of the offline samples)
-export type Judgement = {
-  seriousness: number;
-  pass_probability: number;
-  flags: Flag[];
-  proposed_award: { examFee: number; passBonus: number };
-  status: "proposed" | "follow_up" | "self_pay";
-  reason_ja: string;
-  reason_en: string;
-  one_liner_ja: string;
-  one_liner_en: string;
-  follow_up_message_ja: string;
-};
-
+// A decision the admin made. Until then the row shows the rules' proposal (Proposal).
 export type Award = {
   id: string;
-  status: AwardStatus;
-  aiExamFee: number;
-  aiPassBonus: number;
+  status: "approved" | "self_pay" | "exported"; // exported = in a payroll CSV, paid with the salary
   examFee: number;
   passBonus: number;
   currency: string;
+  flags: FlagCode[];
   editedNote: string | null;
-  confirmedAt: string | null;
-  paidAt: string | null;
-  provider: string | null;
+  confirmedAt: string;
+  exportId: string | null;
 };
+
+// What the grid shows for an employee: the decision once made, otherwise the proposal
+export type RowStatus = Proposal["status"] | Award["status"];
 
 export type EmployeeRow = {
   userId: string;
@@ -42,25 +28,18 @@ export type EmployeeRow = {
   dept: string;
   deptEn: string;
   examResult: ExamResult;
-  payeeReady: boolean; // PayPal receiving account registered
   metrics: Metrics;
   textChapters: number; // textbook chapters read (takken-drill.com/text/, opened from the employee app)
-  judgement: Judgement | null;
-  judgedBy: string | null; // model id, or "sample" for the offline samples
+  proposal: Proposal; // what the rules propose (signals.ts propose)
   award: Award | null;
 };
 
-export type Report = {
-  summary_ja: string;
-  summary_en: string;
-  follow_ups: { user_id: string; reason_ja: string; reason_en: string }[];
-  createdAt: string;
-  model: string;
-};
+export const statusOf = (r: Pick<EmployeeRow, "proposal" | "award">): RowStatus => r.award?.status ?? r.proposal.status;
 
-export type Session = { userId: string; role: Role; name: string; nameEn: string; companyName: string; companyNameEn: string; isDemo?: boolean };
+export type Session = { userId: string; role: Role; name: string; nameEn: string; companyName: string; companyNameEn: string };
 
-export type PayoutRecord = { id: string; at: string; total: number; currency: string; count: number; provider: string; status: string };
+// One payroll CSV: the approved awards exported together
+export type ExportRecord = { id: string; at: string; total: number; count: number };
 
 export type Message = { body: string; createdAt: string };
 
@@ -73,9 +52,7 @@ export type MyView = {
   attempts: Attempt[];
   textReads: TextRead[];
   textChapters: number; // chapters read (same count the admin sees)
-  award: Award | null; // only once confirmed by the admin
-  judgement: Pick<Judgement, "seriousness" | "pass_probability" | "reason_ja" | "reason_en" | "one_liner_ja" | "one_liner_en" | "flags"> | null;
-  payee: { email: string | null; verified: boolean };
+  award: Award | null; // only once decided by the admin
 };
 
 export interface Backend {
@@ -87,29 +64,20 @@ export interface Backend {
 
   // Admin
   employees(): Promise<EmployeeRow[]>;
-  report(): Promise<Report | null>;
+  exports(): Promise<ExportRecord[]>;
   rules(): Promise<AwardRules>;
   saveRules(r: AwardRules): Promise<void>;
-  evaluate(onProgress?: (done: number, total: number) => void): Promise<void>;
   confirm(userIds: string[], edit?: { examFee: number; passBonus: number; note: string }): Promise<void>;
   setSelfPay(userIds: string[]): Promise<void>;
-  pay(userIds: string[]): Promise<void>;
+  exportCsv(userIds: string[]): Promise<void>; // downloads the payroll CSV
+  downloadCsv(exportId: string): Promise<void>;
   sendFollowUp(userId: string, message: string): Promise<void>;
-  payouts(): Promise<PayoutRecord[]>;
   setExamResult(userId: string, r: ExamResult): Promise<void>;
-
   invite(i: { email: string; name: string; department: string }): Promise<{ link: string; emailed: boolean }>;
-  paypalStatus(): Promise<{ connected: boolean; merchantEmail?: string | null; balance?: number | null }>;
-  connectCompanyPayPal(clientId: string, secret: string): Promise<void>;
-  subscription(): Promise<{ status: string; next_billing_at?: string | null }>;
-  subscriptionConfig(): Promise<{ clientId: string; planId: string; companyId: string } | null>;
-  activateSubscription(subscriptionId: string): Promise<void>;
-  resetDemo(): Promise<void>;
 
   // Employee
   me(): Promise<MyView>;
   consent(): Promise<void>;
   recordAttempt(a: { question_id: string; category: Attempt["category"]; correct: boolean; ms: number | null; mode: "four" | "ox" | "mock"; choice?: number }): Promise<void>;
   recordTextRead(r: { chapter: string; title: string; seconds: number }): Promise<void>;
-  connectPayPal(): Promise<void>;
 }

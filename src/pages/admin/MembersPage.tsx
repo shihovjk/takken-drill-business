@@ -28,7 +28,7 @@ export default function MembersPage({ backend, data }: { backend: Backend; data:
       <div className="card">
         <h2>{pick("社員", "Employees")}<span className="muted" style={{ fontWeight: 500 }}>{data.rows.length}</span></h2>
         <table className="amounts"><tbody>
-          {data.rows.map((r) => <tr key={r.userId}><td>{pick(r.name, r.nameEn)}<span className="muted">　{pick(r.dept, r.deptEn)}</span></td><td>{r.payeeReady ? <span className="badge b-paid">PayPal</span> : <span className="badge b-none">{pick("PayPal未登録", "No PayPal")}</span>}</td></tr>)}
+          {data.rows.map((r) => <tr key={r.userId}><td>{pick(r.name, r.nameEn)}</td><td className="muted">{pick(r.dept, r.deptEn)}</td></tr>)}
         </tbody></table>
       </div>
     </div>

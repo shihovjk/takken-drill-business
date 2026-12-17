@@ -2,7 +2,9 @@ import { AllCommunityModule, ModuleRegistry, themeQuartz, type ColDef, type ICel
 import { AgGridReact } from "ag-grid-react";
 import { useMemo } from "react";
 import { useI18n } from "../../i18n";
-import type { EmployeeRow } from "../../lib/types";
+import { flagText } from "../../lib/flags";
+import { type EmployeeRow, statusOf } from "../../lib/types";
+import type { AwardRules } from "@core/award.ts";
 import { matches } from "./Dashboard";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -24,15 +26,16 @@ const theme = themeQuartz.withParams({
   cellHorizontalPadding: 12,
 });
 
-// Who can be ticked for "approve & pay": pending, approved or a failed payout to retry, with a PayPal account
-const PAYABLE = ["proposed", "approved", "failed"];
+// Who can be ticked for "approve & export": a plain proposal, or approved but not exported yet
+const PAYABLE = ["proposed", "approved"];
 
 // Slow enough to read a 4-choice question is about a minute; under 20 s with high accuracy is suspicious
 const FAST = 20;
 
-export default function EmployeeGrid({ rows, filter, minText, onOpen, onSelect }: {
-  rows: EmployeeRow[]; filter: Filter; minText: number; onOpen: (id: string) => void; onSelect: (ids: string[]) => void;
+export default function EmployeeGrid({ rows, rules, filter, onOpen, onSelect }: {
+  rows: EmployeeRow[]; rules: AwardRules; filter: Filter; onOpen: (id: string) => void; onSelect: (ids: string[]) => void;
 }) {
+  const minText = rules.minTextChapters ?? 0;
   const { t, pick, yen, lang } = useI18n();
   const data = useMemo(() => rows.filter((r) => matches(r, filter)), [rows, filter]);
 
@@ -42,13 +45,12 @@ export default function EmployeeGrid({ rows, filter, minText, onOpen, onSelect }
       colId: "name", headerName: t("colName"), pinned: "left", width: 260,
       valueGetter: (p) => pick(p.data!.name, p.data!.nameEn),
       cellRenderer: (p: ICellRendererParams<EmployeeRow>) => {
-        const st = p.data!.award?.status ?? "none";
+        const st = statusOf(p.data!);
         return (
           <div className="cell-name">
             <div className="cell-name-top">
               <b>{pick(p.data!.name, p.data!.nameEn)}</b>
               <span className={`badge b-${st}`}>{t(`st_${st}` as never)}</span>
-              {PAYABLE.includes(st) && !p.data!.payeeReady && <span className="badge b-none">{t("noPayeeShort")}</span>}
             </div>
             <span className="cell-dept">{pick(p.data!.dept, p.data!.deptEn)}</span>
           </div>
@@ -78,26 +80,17 @@ export default function EmployeeGrid({ rows, filter, minText, onOpen, onSelect }
       cellRenderer: (p: ICellRendererParams<EmployeeRow>) => <span className={minText > 0 && p.value < minText ? "lo" : ""}>{p.value}{lang === "ja" ? "章" : " ch"}</span>,
     },
     {
-      colId: "serious", headerName: t("colSerious"), width: 140,
-      valueGetter: (p) => p.data!.judgement?.seriousness ?? null,
-      cellRenderer: Meter,
-    },
-    {
-      colId: "pass", headerName: t("colPass"), width: 150,
-      valueGetter: (p) => p.data!.judgement?.pass_probability ?? null,
-      cellRenderer: Meter,
-    },
-    {
-      colId: "comment", headerName: t("colComment"), flex: 1, minWidth: 200, wrapText: true, autoHeight: true,
-      valueGetter: (p) => (p.data!.judgement ? pick(p.data!.judgement.one_liner_ja, p.data!.judgement.one_liner_en) : ""),
-      cellRenderer: (p: ICellRendererParams<EmployeeRow>) => <div className="ai-note">{p.value || <span className="muted">—</span>}</div>,
+      // The checks that held, in words (empty when nothing stands out)
+      colId: "checks", headerName: t("colChecks"), flex: 1, minWidth: 220, wrapText: true, autoHeight: true,
+      valueGetter: (p) => p.data!.proposal.flags.map((f) => pick(...flagText(f, p.data!.metrics, rules))).join(" "),
+      cellRenderer: (p: ICellRendererParams<EmployeeRow>) => <div className="check-note">{p.value || <span className="muted">—</span>}</div>,
     },
     {
       colId: "award", headerName: t("colAward"), width: 150, type: "rightAligned",
-      valueGetter: (p) => (p.data!.award ? p.data!.award.examFee + p.data!.award.passBonus : null),
-      valueFormatter: (p) => (p.value == null ? "—" : yen(p.value)),
+      valueGetter: (p) => { const a = p.data!.award ?? p.data!.proposal; return a.examFee + a.passBonus; },
+      valueFormatter: (p) => yen(p.value),
     },
-  ], [t, pick, yen, lang, minText]);
+  ], [t, pick, yen, lang, minText, rules]);
 
   return (
     <div style={{ height: 620 }}>
@@ -108,7 +101,7 @@ export default function EmployeeGrid({ rows, filter, minText, onOpen, onSelect }
         defaultColDef={{ sortable: true, resizable: true, suppressMovable: true }}
         getRowId={(p) => p.data.userId}
         rowHeight={56}
-        rowSelection={{ mode: "multiRow", isRowSelectable: (n) => PAYABLE.includes(n.data?.award?.status ?? "") && !!n.data?.payeeReady, headerCheckbox: true }}
+        rowSelection={{ mode: "multiRow", isRowSelectable: (n) => !!n.data && PAYABLE.includes(statusOf(n.data)), headerCheckbox: true }}
         selectionColumnDef={{ pinned: "left", width: 48 }}
         onSelectionChanged={(e) => onSelect(e.api.getSelectedRows().map((r) => r.userId))}
         onCellClicked={(e) => { if (e.column.getColId() !== "ag-Grid-SelectionColumn") onOpen(e.data!.userId); }}
@@ -119,9 +112,3 @@ export default function EmployeeGrid({ rows, filter, minText, onOpen, onSelect }
   );
 }
 
-function Meter(p: ICellRendererParams<EmployeeRow>) {
-  if (p.value == null) return <span className="muted">—</span>;
-  const v = p.value as number;
-  const color = v >= 70 ? "var(--ok)" : v >= 45 ? "var(--warn)" : "var(--bad)";
-  return <div className="meter"><div className="bar"><i style={{ width: `${v}%`, background: color }} /></div><b>{v}</b></div>;
-}

@@ -1,46 +1,75 @@
-// Admin decisions on awards. Independent of how money is sent (see payout/).
-//   confirm     { ids, edit? }  : accept the AI amount (or an edited one, clamped to the rules)
+// Admin decisions on awards. The proposal is recomputed here from the study log, never taken from the browser.
+//   confirm     { ids, edit? }  : approve the proposed amount (or an edited one, clamped to the rules)
 //   self_pay    { ids }         : confirm that the employee pays the exam fee themselves
+//   export      { ids }         : put approved awards in a payroll CSV (they are paid with the salary)
+//   csv         { exportId }    : the CSV of an earlier export, again
 //   exam_result { id, result }  : record pass / fail (the pass bonus depends on it)
 //   follow_up   { id, message } : send a message to the employee
-import { clampAward, DEFAULT_RULES } from "../_shared/core/award.ts";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { clampAward } from "../_shared/core/award.ts";
 import { caller, HttpError, ids, serve } from "../_shared/http.ts";
-
-const CONFIRMABLE = ["proposed", "follow_up", "self_pay"];
+import { companyRules, currentCycle, studyOf } from "../_shared/study.ts";
 
 serve(async (req, body, db) => {
   const me = await caller(req, db, "admin");
   const now = new Date().toISOString();
-  const { data: company } = await db.from("companies").select("rules").eq("id", me.companyId).single();
-  const rules = { ...DEFAULT_RULES, ...company!.rules };
+  const cycle = currentCycle();
+
+  // Employees in the list who have no decision yet this year
+  async function undecided(list: string[]) {
+    const { data } = await db.from("awards").select("user_id").eq("company_id", me.companyId).eq("cycle", cycle).in("user_id", list);
+    const done = new Set((data ?? []).map((a) => a.user_id));
+    return list.filter((u) => !done.has(u));
+  }
 
   switch (body.action) {
     case "confirm": {
-      const list = ids(body.ids);
       const edit = body.edit as { examFee: number; passBonus: number; note?: string } | undefined;
-      const { data: rows } = await db.from("awards").select("id, user_id, exam_fee, pass_bonus, status")
-        .eq("company_id", me.companyId).in("user_id", list).in("status", CONFIRMABLE);
-      const { data: members } = await db.from("company_members").select("user_id, exam_result").eq("company_id", me.companyId).in("user_id", list);
-      const result = Object.fromEntries((members ?? []).map((m) => [m.user_id, m.exam_result]));
-      const { data: reads } = await db.from("text_reads").select("user_id").eq("company_id", me.companyId).in("user_id", list);
-      const chapters = (u: string) => (reads ?? []).filter((r) => r.user_id === u).length;
-      for (const a of rows ?? []) {
-        const passed = result[a.user_id] === "passed" ? true : result[a.user_id] === "failed" ? false : null;
-        const amt = edit ? clampAward(edit, rules, passed, chapters(a.user_id)) : { examFee: a.exam_fee, passBonus: a.pass_bonus };
-        await db.from("awards").update({
-          exam_fee: amt.examFee, pass_bonus: amt.passBonus,
-          status: amt.examFee + amt.passBonus > 0 ? "approved" : "self_pay",
-          edited_note: edit ? String(edit.note ?? "").slice(0, 500) || null : null,
-          confirmed_by: me.userId, confirmed_at: now, updated_at: now,
-        }).eq("id", a.id);
+      const rules = await companyRules(db, me.companyId);
+      const study = await studyOf(db, me.companyId, rules, await undecided(ids(body.ids)));
+      const rows = [];
+      for (const [userId, s] of study) {
+        // Without an edit only a plain proposal can be approved; a follow-up needs the admin to look and set the amount
+        if (!edit && s.proposal.status !== "proposed") continue;
+        const passed = s.examResult === "passed" ? true : s.examResult === "failed" ? false : null;
+        const amt = edit ? clampAward(edit, rules, passed, s.textChapters) : s.proposal;
+        rows.push({
+          company_id: me.companyId, user_id: userId, cycle, exam_fee: amt.examFee, pass_bonus: amt.passBonus, currency: rules.currency,
+          status: amt.examFee + amt.passBonus > 0 ? "approved" : "self_pay", flags: s.proposal.flags,
+          edited_note: edit ? String(edit.note ?? "").slice(0, 500) || null : null, confirmed_by: me.userId, confirmed_at: now, updated_at: now,
+        });
       }
-      return { confirmed: rows?.length ?? 0 };
+      if (rows.length) await must(db.from("awards").insert(rows));
+      return { confirmed: rows.length };
     }
     case "self_pay": {
-      const { data } = await db.from("awards").update({ status: "self_pay", exam_fee: 0, pass_bonus: 0, confirmed_by: me.userId, confirmed_at: now, updated_at: now })
-        .eq("company_id", me.companyId).in("user_id", ids(body.ids)).in("status", CONFIRMABLE).select("id");
-      return { updated: data?.length ?? 0 };
+      const rules = await companyRules(db, me.companyId);
+      const study = await studyOf(db, me.companyId, rules, await undecided(ids(body.ids)));
+      const rows = [...study].map(([userId, s]) => ({
+        company_id: me.companyId, user_id: userId, cycle, exam_fee: 0, pass_bonus: 0, currency: rules.currency, status: "self_pay",
+        flags: s.proposal.flags, confirmed_by: me.userId, confirmed_at: now, updated_at: now,
+      }));
+      if (rows.length) await must(db.from("awards").insert(rows));
+      return { updated: rows.length };
     }
+    case "export": {
+      const { data: approved } = await db.from("awards").select("id, exam_fee, pass_bonus")
+        .eq("company_id", me.companyId).in("user_id", ids(body.ids)).eq("status", "approved");
+      if (!approved?.length) throw new HttpError(400, "nothing approved to export");
+      const total = approved.reduce((s, a) => s + a.exam_fee + a.pass_bonus, 0);
+      const exp = await must(db.from("award_exports").insert({ company_id: me.companyId, total, count: approved.length, created_by: me.userId }).select("id").single());
+      // Only awards still approved move into this export, so a double click cannot export anyone twice
+      const moved = await must(db.from("awards").update({ status: "exported", export_id: exp.id, updated_at: now })
+        .in("id", approved.map((a) => a.id)).eq("status", "approved").select("id, exam_fee, pass_bonus"));
+      if (moved.length !== approved.length) {
+        const t = moved.reduce((s: number, a: { exam_fee: number; pass_bonus: number }) => s + a.exam_fee + a.pass_bonus, 0);
+        await db.from("award_exports").update({ total: t, count: moved.length }).eq("id", exp.id);
+      }
+      if (!moved.length) throw new HttpError(409, "already exported");
+      return { exportId: exp.id, file: await csv(db, me.companyId, exp.id) };
+    }
+    case "csv":
+      return { file: await csv(db, me.companyId, String(body.exportId ?? "")) };
     case "exam_result": {
       if (!["pending", "passed", "failed"].includes(String(body.result))) throw new HttpError(400, "result");
       await db.from("company_members").update({ exam_result: body.result }).eq("company_id", me.companyId).eq("user_id", String(body.id));
@@ -56,3 +85,29 @@ serve(async (req, body, db) => {
       throw new HttpError(400, "action");
   }
 });
+
+// deno-lint-ignore no-explicit-any
+async function must(q: PromiseLike<{ data: any; error: { message: string } | null }>) {
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+// One line per employee for the payroll system (awards may be taxable as salary in Japan)
+async function csv(db: SupabaseClient, companyId: string, exportId: string) {
+  const { data: exp } = await db.from("award_exports").select("created_at").eq("id", exportId).eq("company_id", companyId).maybeSingle();
+  if (!exp) throw new HttpError(404, "export not found");
+  const { data: awards } = await db.from("awards").select("user_id, exam_fee, pass_bonus, currency").eq("export_id", exportId);
+  const { data: members } = await db.from("company_members").select("user_id, display_name, department").eq("company_id", companyId)
+    .in("user_id", (awards ?? []).map((a) => a.user_id));
+  const who = new Map((members ?? []).map((m) => [m.user_id, m]));
+  const esc = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
+  const lines = [["氏名", "部署", "受験費用", "合格奨励金", "合計", "通貨", "社員ID"].map(esc).join(",")];
+  for (const a of awards ?? []) {
+    const m = who.get(a.user_id);
+    lines.push([m?.display_name ?? "", m?.department ?? "", a.exam_fee, a.pass_bonus, a.exam_fee + a.pass_bonus, a.currency, a.user_id].map(esc).join(","));
+  }
+  const day = new Date(new Date(exp.created_at).getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
+  // BOM so Excel opens the Japanese names correctly
+  return { name: `takken-awards-${day}.csv`, mime: "text/csv", content: "﻿" + lines.join("\r\n") };
+}

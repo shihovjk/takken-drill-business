@@ -29,7 +29,6 @@ export default function RulesPage({ backend, rules, onSaved }: { backend: Backen
           ))}
         </fieldset>
         {num("passBonus", `${t("rulePassBonus")}（JPY）`)}
-        {num("minSeriousness", t("ruleMinSerious"), 100)}
         {num("minMinutes", t("ruleMinMinutes"))}
         <label className="radio-row" style={{ marginBottom: 6 }}>
           <input type="checkbox" checked={(r.minTextChapters ?? 0) > 0}

@@ -70,16 +70,33 @@ describe("award", () => {
   });
 });
 
-import { reconcile, signals } from "./signals.ts";
+import { propose } from "./signals.ts";
 
-describe("signals", () => {
-  const base = computeMetrics([], NOW);
-  it("keeps the recommendation within the rules", () => {
-    const s = { ...signals(base, DEFAULT_RULES), meets_min_minutes: true, too_fast_for_accuracy: true };
-    expect(reconcile("self_pay", [{ code: "guessing" }, { code: "too_fast_for_accuracy" }], s)).toEqual({ recommendation: "follow_up", flags: [{ code: "too_fast_for_accuracy" }] });
-    expect(reconcile("pay", [], s).recommendation).toBe("follow_up");
-    expect(reconcile("follow_up", [{ code: "low_volume" }], { ...s, meets_min_minutes: false })).toEqual({ recommendation: "self_pay", flags: [{ code: "low_volume" }] });
-    const steady = { ...s, too_fast_for_accuracy: false, inconsistent: true };
-    expect(reconcile("follow_up", [{ code: "inconsistent" }], steady)).toEqual({ recommendation: "pay", flags: [{ code: "inconsistent" }] });
+describe("propose", () => {
+  const steady: Attempt[] = Array.from({ length: 400 }, (_, i) => ({
+    question_id: `q${i}`, category: (["gyoho", "kenri", "seigen", "zei"] as const)[i % 4], correct: i % 3 > 0, ms: 90_000, answered_at: at(i % 50),
+  }));
+  const memorizer: Attempt[] = Array.from({ length: 3000 }, (_, i) => ({
+    question_id: `q${i % 50}`, category: "gyoho", correct: i % 25 >= 3, ms: 15_000, answered_at: at(i % 50),
+  }));
+  it("proposes the rule amount for steady study", () => {
+    const p = propose(computeMetrics(steady, NOW), DEFAULT_RULES, null, 0);
+    expect(p).toMatchObject({ status: "proposed", examFee: 8200, passBonus: 0 });
+    expect(propose(computeMetrics(steady, NOW), DEFAULT_RULES, true, 0).passBonus).toBe(30000);
+  });
+  it("sends fast high-accuracy answering to follow-up", () => {
+    const p = propose(computeMetrics(memorizer, NOW), DEFAULT_RULES, null, 0);
+    expect(p.status).toBe("follow_up");
+    expect(p.flags).toContain("too_fast_for_accuracy");
+  });
+  it("proposes self-pay below the minimum time, but still the bonus after passing", () => {
+    const little = steady.slice(0, 20);
+    expect(propose(computeMetrics(little, NOW), DEFAULT_RULES, null, 0)).toMatchObject({ status: "self_pay", examFee: 0, flags: ["low_volume"] });
+    expect(propose(computeMetrics(little, NOW), DEFAULT_RULES, true, 0)).toMatchObject({ status: "proposed", examFee: 0, passBonus: 30000 });
+  });
+  it("waits for the result when the exam fee is only paid to those who pass", () => {
+    const onlyPassed = { ...DEFAULT_RULES, examFeeOnlyIfPassed: true };
+    expect(propose(computeMetrics(steady, NOW), onlyPassed, null, 0)).toMatchObject({ status: "proposed", examFee: 0 });
+    expect(propose(computeMetrics(steady, NOW), onlyPassed, false, 0).status).toBe("self_pay");
   });
 });
