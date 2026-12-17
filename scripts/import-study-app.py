@@ -54,7 +54,7 @@ html = (
 # Company version: one column (no side ads), no sign-in button, no "member" badges or upsells
 html = html.replace("</head>", """<style>
 .layout { grid-template-columns: minmax(0, 1fr) !important; max-width: 860px; }
-@media (max-width: 767px) { nav { grid-template-columns: repeat(5, 1fr) !important; } }
+@media (max-width: 767px) { nav { grid-template-columns: repeat(6, 1fr) !important; } }
 nav button { white-space: nowrap; }
 @media (min-width: 768px) and (max-width: 1000px) { nav button { padding-left: 8px; padding-right: 8px; } }
 .biz-tag { margin-left: 6px; padding: 1px 6px; border: 1px solid currentColor; border-radius: 5px; font-size: 10px; font-weight: 600; letter-spacing: .02em; color: var(--muted); vertical-align: middle; white-space: nowrap; }

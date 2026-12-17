@@ -39,6 +39,17 @@
   }
   VIEWS.award = renderAward;
 
+  // ---------- 「テキスト」: the takken-drill.com textbook, in a new tab ----------
+  // ?biz=1 makes takken-drill.com show no ads, course or job offers, or links into the consumer app
+  // for the rest of that tab (it remembers this in sessionStorage)
+  var TEXT_URL = "https://takken-drill.com/text/?biz=1";
+  var BOOK = '<path d="M2 4.5c3.5-1.6 7-1.6 10 1v14c-3-2.6-6.5-2.6-10-1z"/><path d="M22 4.5c-3.5-1.6-7-1.6-10 1v14c3-2.6 6.5-2.6 10-1z"/>';
+  var nav = document.querySelector("nav");
+  if (nav && !nav.querySelector(".nav-text")) {
+    nav.insertAdjacentHTML("afterbegin", '<button type="button" class="nav-text">' + svgIcon(BOOK) + "<span>テキスト</span></button>");
+    nav.querySelector(".nav-text").addEventListener("click", function () { window.open(TEXT_URL, "_blank", "noopener"); });
+  }
+
   // The 支給 tab can be read in English (shared setting with the surrounding app: same origin, same key)
   var lang = function () { try { return localStorage.getItem("tdb-lang") === "en" ? "en" : "ja"; } catch (e) { return "ja"; } };
   var T = {
