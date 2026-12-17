@@ -44,6 +44,7 @@ export type EmployeeRow = {
   examResult: ExamResult;
   payeeReady: boolean; // PayPal receiving account registered
   metrics: Metrics;
+  textChapters: number; // textbook chapters read (takken-drill.com/text/, opened from the employee app)
   judgement: Judgement | null;
   judgedBy: string | null; // model id, or "sample" for the offline samples
   award: Award | null;
@@ -63,10 +64,15 @@ export type PayoutRecord = { id: string; at: string; total: number; currency: st
 
 export type Message = { body: string; createdAt: string };
 
+// One textbook chapter the employee read to the end (sent by the chapter page; see public/study/bridge.js)
+export type TextRead = { chapter: string; title: string; seconds: number; readAt: string };
+
 export type MyView = {
   messages: Message[]; // follow-ups from the company
   consented: boolean;
   attempts: Attempt[];
+  textReads: TextRead[];
+  textChapters: number; // chapters read (same count the admin sees)
   award: Award | null; // only once confirmed by the admin
   judgement: Pick<Judgement, "seriousness" | "pass_probability" | "reason_ja" | "reason_en" | "one_liner_ja" | "one_liner_en" | "flags"> | null;
   payee: { email: string | null; verified: boolean };
@@ -104,5 +110,6 @@ export interface Backend {
   me(): Promise<MyView>;
   consent(): Promise<void>;
   recordAttempt(a: { question_id: string; category: Attempt["category"]; correct: boolean; ms: number | null; mode: "four" | "ox" | "mock"; choice?: number }): Promise<void>;
+  recordTextRead(r: { chapter: string; title: string; seconds: number }): Promise<void>;
   connectPayPal(): Promise<void>;
 }

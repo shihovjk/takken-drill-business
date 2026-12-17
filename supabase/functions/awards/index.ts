@@ -22,9 +22,11 @@ serve(async (req, body, db) => {
         .eq("company_id", me.companyId).in("user_id", list).in("status", CONFIRMABLE);
       const { data: members } = await db.from("company_members").select("user_id, exam_result").eq("company_id", me.companyId).in("user_id", list);
       const result = Object.fromEntries((members ?? []).map((m) => [m.user_id, m.exam_result]));
+      const { data: reads } = await db.from("text_reads").select("user_id").eq("company_id", me.companyId).in("user_id", list);
+      const chapters = (u: string) => (reads ?? []).filter((r) => r.user_id === u).length;
       for (const a of rows ?? []) {
         const passed = result[a.user_id] === "passed" ? true : result[a.user_id] === "failed" ? false : null;
-        const amt = edit ? clampAward(edit, rules, passed) : { examFee: a.exam_fee, passBonus: a.pass_bonus };
+        const amt = edit ? clampAward(edit, rules, passed, chapters(a.user_id)) : { examFee: a.exam_fee, passBonus: a.pass_bonus };
         await db.from("awards").update({
           exam_fee: amt.examFee, pass_bonus: amt.passBonus,
           status: amt.examFee + amt.passBonus > 0 ? "approved" : "self_pay",

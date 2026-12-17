@@ -17,7 +17,12 @@ serve(async (req, _body, db) => {
     db.from("payout_batches").select("id, created_at, total, currency, provider, status, payout_items(count)").eq("company_id", me.companyId).order("created_at", { ascending: false }).limit(50),
   ]);
   const userIds = (members ?? []).map((m) => m.user_id);
-  const { data: payees } = await db.from("payees").select("user_id").in("user_id", userIds).not("verified_at", "is", null);
+  const [{ data: payees }, { data: reads }] = await Promise.all([
+    db.from("payees").select("user_id").in("user_id", userIds).not("verified_at", "is", null),
+    db.from("text_reads").select("user_id").eq("company_id", me.companyId).limit(100_000),
+  ]);
+  const textChapters = new Map<string, number>();
+  for (const r of reads ?? []) textChapters.set(r.user_id, (textChapters.get(r.user_id) ?? 0) + 1);
 
   // All answers in the window, paged (PostgREST returns 1000 rows at a time)
   const attempts: (Attempt & { user_id: string })[] = [];
@@ -37,6 +42,7 @@ serve(async (req, _body, db) => {
     rows: (members ?? []).map((m) => ({
       userId: m.user_id, name: m.display_name, dept: m.department ?? "", examResult: m.exam_result,
       payeeReady: ready.has(m.user_id), metrics: computeMetrics(byUser.get(m.user_id) ?? [], Date.now(), WEEKS),
+      textChapters: textChapters.get(m.user_id) ?? 0,
       award: award.get(m.user_id) ?? null,
     })),
     report: report && { ...report.body, createdAt: report.created_at, model: report.model },

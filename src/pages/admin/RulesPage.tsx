@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { AwardRules } from "@core/award.ts";
+import { TEXT_CHAPTERS, type AwardRules } from "@core/award.ts";
 import { useI18n } from "../../i18n";
 import type { Backend } from "../../lib/types";
 
@@ -9,7 +9,8 @@ export default function RulesPage({ backend, rules, onSaved }: { backend: Backen
   const num = (k: keyof AwardRules, label: string, max?: number) => (
     <label className="field">
       <span>{label}</span>
-      <input type="number" min={0} max={max} value={r[k] as number} onChange={(e) => setR({ ...r, [k]: Number(e.target.value) })} />
+      <input type="number" min={k === "minTextChapters" ? 1 : 0} max={max} value={r[k] as number}
+        onChange={(e) => setR({ ...r, [k]: Math.min(max ?? Infinity, Math.max(k === "minTextChapters" ? 1 : 0, Number(e.target.value))) })} />
     </label>
   );
   return (
@@ -30,6 +31,13 @@ export default function RulesPage({ backend, rules, onSaved }: { backend: Backen
         {num("passBonus", `${t("rulePassBonus")}（JPY）`)}
         {num("minSeriousness", t("ruleMinSerious"), 100)}
         {num("minMinutes", t("ruleMinMinutes"))}
+        <label className="radio-row" style={{ marginBottom: 6 }}>
+          <input type="checkbox" checked={(r.minTextChapters ?? 0) > 0}
+            onChange={(e) => setR({ ...r, minTextChapters: e.target.checked ? 10 : 0 })} />
+          <b>{t("ruleText")}</b>
+        </label>
+        <p className="muted" style={{ margin: "0 0 12px", fontSize: 13 }}>{t("ruleTextHelp")}</p>
+        {(r.minTextChapters ?? 0) > 0 && num("minTextChapters", t("ruleMinText"), TEXT_CHAPTERS)}
         <button className="btn primary" type="submit">{t("save")}</button>
       </form>
     </div>

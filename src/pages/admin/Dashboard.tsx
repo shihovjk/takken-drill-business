@@ -136,7 +136,7 @@ export default function Dashboard({ backend, data, isDemo, refresh, notify }: {
             <button className="link" onClick={() => setResult(null)} aria-label={pick("閉じる", "Close")}>×</button>
           </div>
         )}
-        <EmployeeGrid rows={rows} filter={filter} onOpen={setOpenId} onSelect={setSelected} />
+        <EmployeeGrid rows={rows} filter={filter} minText={rules.minTextChapters ?? 0} onOpen={setOpenId} onSelect={setSelected} />
       </section>
 
       {open && (

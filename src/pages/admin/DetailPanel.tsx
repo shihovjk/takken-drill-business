@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ruleAward, type AwardRules } from "@core/award.ts";
+import { ruleAward, TEXT_CHAPTERS, textShort, type AwardRules } from "@core/award.ts";
 import WeeklyChart from "../../components/WeeklyChart";
 import { useI18n } from "../../i18n";
 import type { Backend, EmployeeRow, ExamResult } from "../../lib/types";
@@ -17,7 +17,8 @@ export default function DetailPanel({ row, rules, backend, busy, onClose, onAppr
   const [msg, setMsg] = useState(j?.follow_up_message_ja ?? "");
 
   const passed = row.examResult === "passed" ? true : row.examResult === "failed" ? false : null;
-  const rule = ruleAward(m.minutes, rules, passed);
+  const rule = ruleAward(m.minutes, rules, passed, row.textChapters);
+  const short = textShort(rules, row.textChapters);
   const sec = lang === "ja" ? "秒" : " s";
   const status = a?.status ?? "none";
   const open = ["proposed", "follow_up", "self_pay", "failed"].includes(status);
@@ -46,7 +47,9 @@ export default function DetailPanel({ row, rules, backend, busy, onClose, onAppr
             <div className="stat"><div className="k">{t("colAcc")}</div><div className="v">{m.accuracy ?? "—"}<small>%</small></div></div>
             <div className={`stat ${m.medianSec != null && m.medianSec < 20 ? "hl" : ""}`}><div className="k">{t("medianSpeed")}</div><div className="v">{m.medianSec ?? "—"}<small>{sec}</small></div></div>
             <div className={`stat ${(m.fastShare ?? 0) >= 30 ? "hl" : ""}`}><div className="k">{t("fastShare")}</div><div className="v">{m.fastShare ?? "—"}<small>%</small></div></div>
+            <div className={`stat ${short ? "hl" : ""}`}><div className="k">{t("textRead")}</div><div className="v">{row.textChapters}<small> / {TEXT_CHAPTERS}</small></div></div>
           </div>
+          {short && <p className="muted" style={{ margin: 0 }}>{t("textShortNote").replace("{n}", String(rules.minTextChapters))}</p>}
 
           <div>
             <div className="sec-title">{t("weekly")}</div>

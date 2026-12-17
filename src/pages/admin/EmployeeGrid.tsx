@@ -30,8 +30,8 @@ const PAYABLE = ["proposed", "approved", "failed"];
 // Slow enough to read a 4-choice question is about a minute; under 20 s with high accuracy is suspicious
 const FAST = 20;
 
-export default function EmployeeGrid({ rows, filter, onOpen, onSelect }: {
-  rows: EmployeeRow[]; filter: Filter; onOpen: (id: string) => void; onSelect: (ids: string[]) => void;
+export default function EmployeeGrid({ rows, filter, minText, onOpen, onSelect }: {
+  rows: EmployeeRow[]; filter: Filter; minText: number; onOpen: (id: string) => void; onSelect: (ids: string[]) => void;
 }) {
   const { t, pick, yen, lang } = useI18n();
   const data = useMemo(() => rows.filter((r) => matches(r, filter)), [rows, filter]);
@@ -72,6 +72,12 @@ export default function EmployeeGrid({ rows, filter, onOpen, onSelect }: {
         : <span className={p.value < FAST ? "lo" : ""}>{p.value}{lang === "ja" ? "秒" : " s"}</span>,
     },
     {
+      // Chapters read; red when the company requires more
+      colId: "text", headerName: t("colText"), width: 95, type: "rightAligned",
+      valueGetter: (p) => p.data!.textChapters,
+      cellRenderer: (p: ICellRendererParams<EmployeeRow>) => <span className={minText > 0 && p.value < minText ? "lo" : ""}>{p.value}{lang === "ja" ? "章" : " ch"}</span>,
+    },
+    {
       colId: "serious", headerName: t("colSerious"), width: 140,
       valueGetter: (p) => p.data!.judgement?.seriousness ?? null,
       cellRenderer: Meter,
@@ -91,7 +97,7 @@ export default function EmployeeGrid({ rows, filter, onOpen, onSelect }: {
       valueGetter: (p) => (p.data!.award ? p.data!.award.examFee + p.data!.award.passBonus : null),
       valueFormatter: (p) => (p.value == null ? "—" : yen(p.value)),
     },
-  ], [t, pick, yen, lang]);
+  ], [t, pick, yen, lang, minText]);
 
   return (
     <div style={{ height: 620 }}>

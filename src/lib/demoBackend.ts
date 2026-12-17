@@ -1,11 +1,11 @@
 // Offline demo: runs entirely in the browser from src/data/demo.json, with changes kept in localStorage.
 // It shows the screens without Supabase, PayPal or an AI key. AI results here are the pre-written
 // samples from scripts/seed.ts and are labelled as samples on screen; the live backend calls Claude.
-import { clampAward, DEFAULT_RULES, type AwardRules } from "@core/award.ts";
+import { clampAward, DEFAULT_RULES, TEXT_CHAPTERS, type AwardRules } from "@core/award.ts";
 import type { CategoryId } from "@core/exam.ts";
 import { type Attempt, computeMetrics } from "@core/metrics.ts";
 import questions from "../data/questions.json";
-import type { Award, Backend, EmployeeRow, ExamResult, Judgement, MyView, PayoutRecord, Report, Session } from "./types";
+import type { Award, Backend, EmployeeRow, ExamResult, Judgement, MyView, PayoutRecord, Report, Session, TextRead } from "./types";
 
 type Row = [number, number, number, number];
 type DemoData = {
@@ -28,6 +28,7 @@ type State = {
   examResults: Record<string, ExamResult>;
   extra: Record<string, Attempt[]>; // answers given in this browser
   followUps: Record<string, string>;
+  textReads?: Record<string, TextRead[]>; // chapters read in this browser (added later, so optional)
 };
 
 const KEY = "tdb-demo-v1";
@@ -52,7 +53,7 @@ export async function createDemoBackend(): Promise<Backend> {
     const early = employees.filter((m) => m.paidLastCycle);
     early.forEach((m) => {
       s.judged[m.key] = true;
-      s.awards[m.key] = { ...awardFrom(data.samples[m.key], s.rules, m.examResult), status: "paid", confirmedAt: ago(9), paidAt: ago(9), provider: "paypal_payouts" };
+      s.awards[m.key] = { ...awardFrom(data.samples[m.key], s.rules, m.examResult, TEXT_CHAPTERS), status: "paid", confirmedAt: ago(9), paidAt: ago(9), provider: "paypal_payouts" };
     });
     if (early.length) s.payouts.push({ id: "demo-batch-0", at: ago(9), total: early.reduce((t, m) => t + s.awards[m.key].examFee + s.awards[m.key].passBonus, 0), currency: "JPY", count: early.length, provider: "paypal_payouts", status: "SUCCESS" });
     return s;
@@ -70,12 +71,19 @@ export async function createDemoBackend(): Promise<Backend> {
     })),
     ...(st.extra[k] || []),
   ];
+  // Fictional people: chapters read before the demo, roughly in step with their study time, plus any read here
+  const textChaptersOf = (k: string) => {
+    const before = Math.min(TEXT_CHAPTERS, Math.floor(computeMetrics(attemptsOf(k)).minutes / 45));
+    return Math.min(TEXT_CHAPTERS, before + (st.textReads?.[k]?.length ?? 0));
+  };
   const passedOf = (k: string) => (st.examResults[k] === "passed" ? true : st.examResults[k] === "failed" ? false : null);
 
-  function awardFrom(j: Judgement, rules: AwardRules, result: ExamResult): Award {
-    const a = clampAward(j.proposed_award, rules, result === "passed" ? true : result === "failed" ? false : null);
+  function awardFrom(j: Judgement, rules: AwardRules, result: ExamResult, textChapters: number): Award {
+    const a = clampAward(j.proposed_award, rules, result === "passed" ? true : result === "failed" ? false : null, textChapters);
+    // Not enough textbook chapters: the exam fee drops to 0, so a "pay" proposal with nothing left to pay is self-pay
+    const status = j.status === "proposed" && a.examFee + a.passBonus === 0 && j.proposed_award.examFee > 0 ? "self_pay" : j.status;
     return {
-      id: crypto.randomUUID(), status: j.status, aiExamFee: a.examFee, aiPassBonus: a.passBonus, examFee: a.examFee, passBonus: a.passBonus,
+      id: crypto.randomUUID(), status, aiExamFee: a.examFee, aiPassBonus: a.passBonus, examFee: a.examFee, passBonus: a.passBonus,
       currency: rules.currency, editedNote: null, confirmedAt: null, paidAt: null, provider: null,
     };
   }
@@ -84,7 +92,7 @@ export async function createDemoBackend(): Promise<Backend> {
     const m = memberOf(k);
     return {
       userId: k, name: m.name, nameEn: m.nameEn, dept: m.dept, deptEn: m.deptEn, examResult: st.examResults[k],
-      payeeReady: !!st.payees[k], metrics: computeMetrics(attemptsOf(k)),
+      payeeReady: !!st.payees[k], metrics: computeMetrics(attemptsOf(k)), textChapters: textChaptersOf(k),
       judgement: st.judged[k] ? data.samples[k] : null, judgedBy: st.judged[k] ? "sample" : null, award: st.awards[k] || null,
     };
   };
@@ -130,7 +138,7 @@ export async function createDemoBackend(): Promise<Backend> {
         await wait(90);
         const k = todo[i].key;
         st.judged[k] = true;
-        st.awards[k] = awardFrom(data.samples[k], st.rules, st.examResults[k]);
+        st.awards[k] = awardFrom(data.samples[k], st.rules, st.examResults[k], textChaptersOf(k));
         onProgress?.(i + 1, todo.length);
       }
       st.report = makeReport();
@@ -141,7 +149,7 @@ export async function createDemoBackend(): Promise<Backend> {
         const a = st.awards[k];
         if (!a || !["proposed", "follow_up", "self_pay", "failed"].includes(a.status)) return;
         if (edit) {
-          const c = clampAward({ examFee: edit.examFee, passBonus: edit.passBonus }, st.rules, passedOf(k));
+          const c = clampAward({ examFee: edit.examFee, passBonus: edit.passBonus }, st.rules, passedOf(k), textChaptersOf(k));
           Object.assign(a, { examFee: c.examFee, passBonus: c.passBonus, editedNote: edit.note || null });
         }
         Object.assign(a, { status: a.examFee + a.passBonus > 0 ? "approved" : "self_pay", confirmedAt: new Date().toISOString() });
@@ -184,6 +192,8 @@ export async function createDemoBackend(): Promise<Backend> {
         messages: st.followUps[k] ? [{ body: st.followUps[k], createdAt: new Date().toISOString() }] : [],
         consented: !!st.consents[k],
         attempts: attemptsOf(k),
+        textReads: st.textReads?.[k] ?? [],
+        textChapters: textChaptersOf(k),
         award: confirmed,
         judgement: j && { seriousness: j.seriousness, pass_probability: j.pass_probability, reason_ja: j.reason_ja, reason_en: j.reason_en, one_liner_ja: j.one_liner_ja, one_liner_en: j.one_liner_en, flags: j.flags },
         payee: { email: st.payees[k] ? `${k}@personal.example.com` : null, verified: !!st.payees[k] },
@@ -193,6 +203,11 @@ export async function createDemoBackend(): Promise<Backend> {
     async recordAttempt(a) {
       const k = st.user!;
       (st.extra[k] ||= []).push({ question_id: a.question_id, category: a.category, correct: a.correct, ms: a.ms, mode: a.mode, answered_at: new Date().toISOString() });
+      save();
+    },
+    async recordTextRead(r) {
+      const list = ((st.textReads ||= {})[st.user!] ||= []);
+      if (!list.some((x) => x.chapter === r.chapter)) list.push({ ...r, readAt: new Date().toISOString() });
       save();
     },
     async connectPayPal() { await wait(700); st.payees[st.user!] = true; save(); },

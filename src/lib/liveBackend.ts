@@ -144,17 +144,20 @@ export async function createLiveBackend(url: string, key: string): Promise<Backe
     },
 
     async me(): Promise<MyView> {
-      const [{ data: consent }, attempts, { data: award }, { data: payee }, { data: messages }] = await Promise.all([
+      const [{ data: consent }, attempts, { data: award }, { data: payee }, { data: messages }, { data: reads }] = await Promise.all([
         sb.from("consents").select("agreed_at").eq("user_id", me!.userId).eq("company_id", me!.companyId).maybeSingle(),
         myAttempts(),
         sb.from("awards").select("*").eq("user_id", me!.userId).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
         sb.from("payees").select("paypal_email, verified_at").eq("user_id", me!.userId).maybeSingle(),
         sb.from("messages").select("body, created_at").eq("user_id", me!.userId).order("created_at", { ascending: false }).limit(5),
+        sb.from("text_reads").select("chapter, title, seconds, read_at").eq("user_id", me!.userId).eq("company_id", me!.companyId).order("read_at"),
       ]);
       const a = award as AwardDb | null; // RLS only returns it once the admin has confirmed it
       return {
         messages: (messages ?? []).map((m) => ({ body: m.body, createdAt: m.created_at })),
         consented: !!consent, attempts,
+        textChapters: reads?.length ?? 0,
+        textReads: (reads ?? []).map((r) => ({ chapter: r.chapter, title: r.title, seconds: r.seconds, readAt: r.read_at })),
         award: a && toAward(a),
         judgement: a?.ai ? { seriousness: a.ai.seriousness, pass_probability: a.ai.pass_probability, reason_ja: a.ai.reason_ja, reason_en: a.ai.reason_en, one_liner_ja: a.ai.one_liner_ja, one_liner_en: a.ai.one_liner_en, flags: a.ai.flags } : null,
         payee: { email: payee?.paypal_email ?? null, verified: !!payee?.verified_at },
@@ -166,6 +169,11 @@ export async function createLiveBackend(url: string, key: string): Promise<Backe
     },
     async recordAttempt(a) {
       await sb.from("attempts").insert({ question_id: a.question_id, category: a.category, correct: a.correct, ms: a.ms, mode: a.mode, choice: a.choice ?? 0, company_id: me!.companyId, user_id: me!.userId });
+    },
+    async recordTextRead(r) {
+      // The first read of a chapter counts; reading it again changes nothing
+      await sb.from("text_reads").upsert({ company_id: me!.companyId, user_id: me!.userId, chapter: r.chapter, title: r.title.slice(0, 200), seconds: Math.round(r.seconds) },
+        { onConflict: "company_id,user_id,chapter", ignoreDuplicates: true });
     },
     async connectPayPal() {
       // Log in with PayPal (OpenID Connect). PayPal returns to this page with ?code=..., handled in loadSession

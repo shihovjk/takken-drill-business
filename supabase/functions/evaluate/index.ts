@@ -4,7 +4,7 @@
 //   3. clamp the proposed amounts to the company rules and save the award proposal
 // Then write the company-wide report. Nothing is paid here; an admin approves each award.
 import { judge, MODEL, PROMPT_VERSION, report, type Judgement } from "../_shared/ai.ts";
-import { clampAward, DEFAULT_RULES, type AwardRules } from "../_shared/core/award.ts";
+import { clampAward, DEFAULT_RULES, textShort, type AwardRules } from "../_shared/core/award.ts";
 import { type Attempt, computeMetrics } from "../_shared/core/metrics.ts";
 import { sha256 } from "../_shared/crypto.ts";
 import { caller, HttpError, serve } from "../_shared/http.ts";
@@ -56,11 +56,13 @@ serve(async (req, _body, db) => {
       evalId = ev?.id;
     }
     const passed = m.exam_result === "passed" ? true : m.exam_result === "failed" ? false : null;
+    const { count: textChapters } = await db.from("text_reads").select("chapter", { count: "exact", head: true }).eq("company_id", me.companyId).eq("user_id", m.user_id);
+    const textOk = !textShort(rules, textChapters ?? 0);
     // If the AI failed, the award waits for a human ("follow_up") with no amount
-    const a = j ? clampAward({ examFee: j.proposed_exam_fee, passBonus: j.proposed_pass_bonus }, rules, passed) : { examFee: 0, passBonus: 0 };
+    const a = j ? clampAward({ examFee: j.proposed_exam_fee, passBonus: j.proposed_pass_bonus }, rules, passed, textChapters ?? 0) : { examFee: 0, passBonus: 0 };
     if (j && j.seriousness < rules.minSeriousness) a.examFee = 0;
     // "pay" with nothing payable yet only because the exam result is pending stays a proposal, not self-pay
-    const waiting = j?.recommendation === "pay" && passed === null && rules.examFeeOnlyIfPassed;
+    const waiting = j?.recommendation === "pay" && passed === null && rules.examFeeOnlyIfPassed && textOk;
     const status = !j ? "follow_up" : j.recommendation === "follow_up" ? "follow_up" : a.examFee + a.passBonus > 0 || waiting ? "proposed" : "self_pay";
     await db.from("awards").upsert({
       company_id: me.companyId, user_id: m.user_id, cycle, evaluation_id: evalId,

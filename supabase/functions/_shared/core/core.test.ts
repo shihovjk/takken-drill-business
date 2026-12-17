@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampAward, DEFAULT_RULES } from "./award.ts";
+import { clampAward, DEFAULT_RULES, ruleAward } from "./award.ts";
 import { daysLeft, examDateFor, paceDiagnosis } from "./exam.ts";
 import { type Attempt, computeMetrics } from "./metrics.ts";
 
@@ -55,11 +55,18 @@ describe("metrics", () => {
 
 describe("award", () => {
   it("never pays more than the rules allow, and no bonus before passing", () => {
-    expect(clampAward({ examFee: 99999, passBonus: 99999 }, DEFAULT_RULES, null)).toEqual({ examFee: 8200, passBonus: 0 });
-    expect(clampAward({ examFee: -5, passBonus: 50000 }, DEFAULT_RULES, true)).toEqual({ examFee: 0, passBonus: 30000 });
+    expect(clampAward({ examFee: 99999, passBonus: 99999 }, DEFAULT_RULES, null, 0)).toEqual({ examFee: 8200, passBonus: 0 });
+    expect(clampAward({ examFee: -5, passBonus: 50000 }, DEFAULT_RULES, true, 0)).toEqual({ examFee: 0, passBonus: 30000 });
     const onlyPassed = { ...DEFAULT_RULES, examFeeOnlyIfPassed: true };
-    expect(clampAward({ examFee: 8200, passBonus: 30000 }, onlyPassed, null)).toEqual({ examFee: 0, passBonus: 0 });
-    expect(clampAward({ examFee: 8200, passBonus: 30000 }, onlyPassed, true)).toEqual({ examFee: 8200, passBonus: 30000 });
+    expect(clampAward({ examFee: 8200, passBonus: 30000 }, onlyPassed, null, 0)).toEqual({ examFee: 0, passBonus: 0 });
+    expect(clampAward({ examFee: 8200, passBonus: 30000 }, onlyPassed, true, 0)).toEqual({ examFee: 8200, passBonus: 30000 });
+  });
+  it("can require textbook chapters for the exam fee (off by default)", () => {
+    const text = { ...DEFAULT_RULES, minTextChapters: 10 };
+    expect(clampAward({ examFee: 8200, passBonus: 30000 }, text, true, 9)).toEqual({ examFee: 0, passBonus: 30000 });
+    expect(clampAward({ examFee: 8200, passBonus: 0 }, text, null, 10)).toEqual({ examFee: 8200, passBonus: 0 });
+    expect(ruleAward(900, text, null, 3).examFee).toBe(0);
+    expect(ruleAward(900, DEFAULT_RULES, null, 0).examFee).toBe(8200);
   });
 });
 

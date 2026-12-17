@@ -41,13 +41,16 @@
 
   // ---------- 「テキスト」: the takken-drill.com textbook, in a new tab ----------
   // ?biz=1 makes takken-drill.com show no ads, course or job offers, or links into the consumer app
-  // for the rest of that tab (it remembers this in sessionStorage)
+  // for the rest of that tab (it remembers this in sessionStorage). The tab keeps window.opener (this
+  // page), so a chapter read to the end can report back: we forward that to the surrounding app,
+  // which records it (companies may require a number of chapters for the exam fee).
   var TEXT_URL = "https://takken-drill.com/text/?biz=1";
+  var TEXT_ORIGINS = ["https://takken-drill.com", "http://localhost:8765"];
   var BOOK = '<path d="M2 4.5c3.5-1.6 7-1.6 10 1v14c-3-2.6-6.5-2.6-10-1z"/><path d="M22 4.5c-3.5-1.6-7-1.6-10 1v14c3-2.6 6.5-2.6 10-1z"/>';
   var nav = document.querySelector("nav");
   if (nav && !nav.querySelector(".nav-text")) {
     nav.insertAdjacentHTML("afterbegin", '<button type="button" class="nav-text">' + svgIcon(BOOK) + "<span>テキスト</span></button>");
-    nav.querySelector(".nav-text").addEventListener("click", function () { window.open(TEXT_URL, "_blank", "noopener"); });
+    nav.querySelector(".nav-text").addEventListener("click", function () { window.open(TEXT_URL, "takken-text"); });
   }
 
   // The 支給 tab can be read in English (shared setting with the surrounding app: same origin, same key)
@@ -69,6 +72,7 @@
       unitMin: "分", unitDay: "日", unitQ: "問", unitSec: "秒", weekly: "週ごとの学習時間（左が8週前）",
       howJudged: "支給額は、学習時間だけでなく、正答率と1問あたりの時間の組み合わせや、その変化をAIが読んで提案し、会社の担当者が確認して決めます。",
       flags: "AIが気づいたこと",
+      textRule: "テキスト", textHow: "メニューの「テキスト」から開いて、章の最後の確認問題まで読む", textNeed: "{n}章以上読む", textRead: "テキストを読んだ章", unitCh: "章",
     },
     en: {
       loading: "Loading…", message: "Message from your company", title: "Exam fee & pass bonus",
@@ -86,6 +90,7 @@
       unitMin: " min", unitDay: " days", unitQ: "", unitSec: " s", weekly: "Study time per week (oldest on the left)",
       howJudged: "The AI proposes your award from more than study time: it reads accuracy and time per question together, and how they change. A person at your company reviews it and decides.",
       flags: "What the AI noticed",
+      textRule: "Textbook", textHow: "open it from Text in the menu and read each chapter to the true/false check at the end", textNeed: "read at least {n} chapters", textRead: "Textbook chapters read", unitCh: "",
     },
   };
   var TONE = { proposed: "warn", follow_up: "warn", approved: "ok", processing: "ok", paid: "ok", failed: "ng", exported: "ok", self_pay: "" };
@@ -145,6 +150,7 @@
       html += '<div class="card" style="margin-bottom:16px"><h2>' + t.rulesTitle + '</h2><table class="pace"><tbody>' +
         row(t.examFee + '<br><small class="muted">' + (r.examFeeOnlyIfPassed ? t.feePassed : t.feeAny) + "</small>", t.upTo + " " + yen(r.examFee)) +
         row(t.passBonus + '<br><small class="muted">' + t.bonusWhen + "</small>", t.upTo + " " + yen(r.passBonus)) +
+        (r.minTextChapters > 0 ? row(t.textRule + '<br><small class="muted">' + t.textHow + "</small>", t.textNeed.replace("{n}", r.minTextChapters)) : "") +
         '</tbody></table><p class="source-note" style="margin:10px 0 0">' + t.howJudged + "</p></div>";
     }
 
@@ -160,7 +166,8 @@
         return '<i title="' + Math.round(w) + t.unitMin + '" style="flex:1;border-radius:3px 3px 0 0;background:var(--primary);opacity:' + (w ? 1 : .15) + ";height:" + Math.max(4, (w / max) * 100) + '%"></i>';
       }).join("") + '</div><p class="source-note" style="margin:0 0 10px">' + t.weekly + "</p>";
       html += '<table class="pace"><tbody>' + row(t.days, num(p.studyDays) + t.unitDay) + row(t.answered, num(p.n) + t.unitQ) +
-        row(t.accuracy, p.accuracy == null ? "—" : p.accuracy + "%") + row(t.speed, p.medianSec == null ? "—" : Math.round(p.medianSec) + t.unitSec) + "</tbody></table></div>";
+        row(t.accuracy, p.accuracy == null ? "—" : p.accuracy + "%") + row(t.speed, p.medianSec == null ? "—" : Math.round(p.medianSec) + t.unitSec) +
+        row(t.textRead, (me.textChapters || 0) + " / 45" + t.unitCh) + "</tbody></table></div>";
     }
 
     if (j) {
@@ -189,6 +196,10 @@
     if (l && lastMe) { try { localStorage.setItem("tdb-lang", l.dataset.lang); } catch (err) { /* private mode */ } paint(lastMe); }
   });
   window.addEventListener("message", function (e) {
+    if (TEXT_ORIGINS.indexOf(e.origin) >= 0 && e.data && e.data.type === "tdb-text-read") {
+      parent.postMessage({ type: "tdb-text-read", read: { chapter: e.data.chapter, title: e.data.title, seconds: e.data.seconds } }, location.origin);
+      return;
+    }
     if (e.origin !== location.origin || e.source !== parent) return;
     if (e.data && e.data.type === "tdb-award" && document.querySelector('nav button[data-go="award"].active')) paint(e.data.me);
   });
