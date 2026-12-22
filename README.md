@@ -62,7 +62,7 @@ The app runs on the takken-drill.com Supabase project (`pdephinhorjcolypxtcz`).
 2. **Auth.** In Authentication → URL Configuration, add `https://biz.takken-drill.com` to the redirect URLs (invitation links return there). Email sign-in must be enabled.
 3. **Edge Function secrets.** Copy [`supabase/functions/.env.example`](supabase/functions/.env.example) to `supabase/functions/.env`, then run `supabase secrets set --env-file supabase/functions/.env`. `ALLOWED_ORIGINS` must list every URL the frontend is served from, or the browser blocks the function calls (CORS).
 4. **Deploy the functions.** `supabase link --project-ref pdephinhorjcolypxtcz`, then `supabase functions deploy dashboard awards invite`.
-5. **Frontend.** Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the takken-drill.com project), then `npm run build` and deploy `dist/` (Cloudflare Workers connected to this repository; build command `npm run build`, output `dist`, `NODE_VERSION=22`).
+5. **Frontend.** The public Supabase URL and anon key of the takken-drill.com project are in `.env.production`; do not also set `VITE_*` build variables in Cloudflare, they would override it. Run `npm run build` and deploy `dist/` (Cloudflare Workers connected to this repository; build command `npm run build`, output `dist`, `NODE_VERSION=22`).
 6. **A customer company.** `node scripts/create-company.ts "<company name>" <admin email> "<admin name>"` (needs `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `SITE_URL` in the environment). The admin then invites employees from the app.
 
 ### Tests
