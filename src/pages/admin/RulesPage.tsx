@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { TEXT_CHAPTERS, type AwardRules } from "@core/award.ts";
+import { PAY_METHODS, payMethodOf } from "@core/payout.ts";
 import { useI18n } from "../../i18n";
 import type { Backend } from "../../lib/types";
 
@@ -37,6 +38,17 @@ export default function RulesPage({ backend, rules, onSaved }: { backend: Backen
         </label>
         <p className="muted" style={{ margin: "0 0 12px", fontSize: 13 }}>{t("ruleTextHelp")}</p>
         {(r.minTextChapters ?? 0) > 0 && num("minTextChapters", t("ruleMinText"), TEXT_CHAPTERS)}
+        <fieldset className="field pay-methods">
+          <legend>{t("payTitle")}</legend>
+          <p className="muted">{t("payLead")}</p>
+          {PAY_METHODS.map((m) => (
+            <label key={m} className="radio-row">
+              <input type="radio" name="payMethod" checked={payMethodOf(r.payMethod) === m} onChange={() => setR({ ...r, payMethod: m })} />
+              <div><b>{t(`pm_${m}`)}</b><div className="muted">{t(`pmHelp_${m}`)}</div></div>
+            </label>
+          ))}
+          <p className="muted">{t("payTax")}</p>
+        </fieldset>
         <button className="btn primary" type="submit">{t("save")}</button>
       </form>
     </div>

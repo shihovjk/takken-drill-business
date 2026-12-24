@@ -49,4 +49,13 @@ export async function caller(req: Request, db: SupabaseClient, need?: "admin"): 
   return { userId: user.id, email: user.email, companyId: m.company_id, role: m.role };
 }
 
+// The operator of this service (not a customer): listed in public.operators, which only SQL can change
+export async function operator(req: Request, db: SupabaseClient): Promise<void> {
+  const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+  const { data: { user } } = await db.auth.getUser(jwt);
+  if (!user) throw new HttpError(401, "login");
+  const { data } = await db.from("operators").select("user_id").eq("user_id", user.id).maybeSingle();
+  if (!data) throw new HttpError(403, "operator only");
+}
+
 export const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 500) : []);

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { TEXT_CHAPTERS, textShort, type AwardRules } from "@core/award.ts";
+import { payMethodOf } from "@core/payout.ts";
 import WeeklyChart from "../../components/WeeklyChart";
 import { useI18n } from "../../i18n";
 import { flagText } from "../../lib/flags";
@@ -11,7 +12,8 @@ export default function DetailPanel({ row, rules, backend, busy, onClose, onAppr
   row: EmployeeRow; rules: AwardRules; backend: Backend; busy: boolean;
   onClose: () => void; onApprove: (edit?: Edit) => void; onChanged: (msg?: string) => Promise<void>;
 }) {
-  const { t, pick, yen, lang } = useI18n();
+  const { t, tDoc, pick, yen, lang } = useI18n();
+  const method = payMethodOf(rules.payMethod);
   const { metrics: m, proposal: p, award: a } = row;
   const amount = a ?? p; // the decision once made, otherwise the proposal
   const flags = a?.flags ?? p.flags;
@@ -68,6 +70,7 @@ export default function DetailPanel({ row, rules, backend, busy, onClose, onAppr
               <tr><td>{t("passBonus")}<span className="muted">（{t(`er_${row.examResult}` as never)}）</span></td><td>{yen(amount.passBonus)}</td></tr>
               <tr className="total"><td>{t("total")}</td><td>{yen(amount.examFee + amount.passBonus)}</td></tr>
             </tbody></table>
+            {a?.status === "exported" && <p className="muted" style={{ margin: "8px 0 0", fontSize: 12.5 }}>{t("payTitle")}：{t(`pm_${payMethodOf(a.payMethod)}`)}</p>}
             {!a && <p className="muted" style={{ margin: "8px 0 0", fontSize: 12.5 }}>{t("proposalNote")}</p>}
             {a?.editedNote && <p className="muted" style={{ margin: "8px 0 0", fontSize: 12.5 }}>{t("editNote")}：{a.editedNote}</p>}
             {a && <p className="muted" style={{ margin: "8px 0 0", fontSize: 12.5 }}>{t("confirmedOn")}：{new Date(a.confirmedAt).toLocaleString()}</p>}
@@ -87,7 +90,7 @@ export default function DetailPanel({ row, rules, backend, busy, onClose, onAppr
               <label>{t("passBonus")}（≤ {yen(rules.passBonus)}）<input type="number" min={0} max={rules.passBonus} value={edit.passBonus} onChange={(e) => setEdit({ ...edit, passBonus: Number(e.target.value) })} /></label>
               <label>{t("editNote")}<input value={edit.note} onChange={(e) => setEdit({ ...edit, note: e.target.value })} /></label>
               <div className="row">
-                <button className="btn pay" disabled={busy} onClick={() => onApprove(edit)}>{t("approveExport")}</button>
+                <button className="btn pay" disabled={busy} onClick={() => onApprove(edit)}>{tDoc("approveExport", method)}</button>
                 <button className="btn ghost" onClick={() => setMode("none")}>{t("cancel")}</button>
               </div>
             </div>
@@ -106,7 +109,7 @@ export default function DetailPanel({ row, rules, backend, busy, onClose, onAppr
         {mode === "none" && status !== "exported" && (status !== "self_pay" || !a) && (
           <div className="panel-foot">
             {status === "proposed" && <>
-              <button className="btn pay" disabled={busy} onClick={() => onApprove()}>{t("approveExport")}</button>
+              <button className="btn pay" disabled={busy} onClick={() => onApprove()}>{tDoc("approveExport", method)}</button>
               <button className="btn" onClick={() => setMode("edit")}>{t("editAmount")}</button>
             </>}
             {status === "follow_up" && <>
@@ -114,7 +117,7 @@ export default function DetailPanel({ row, rules, backend, busy, onClose, onAppr
               <button className="btn" onClick={() => setMode("edit")}>{t("approveAfterCheck")}</button>
               <button className="btn ghost" onClick={async () => { await backend.setSelfPay([row.userId]); await onChanged(); }}>{t("confirmSelfPay")}</button>
             </>}
-            {status === "approved" && <button className="btn pay" disabled={busy} onClick={() => onApprove()}>{t("exportNow")}</button>}
+            {status === "approved" && <button className="btn pay" disabled={busy} onClick={() => onApprove()}>{tDoc("exportNow", method)}</button>}
             {status === "self_pay" && <>
               <button className="btn primary" onClick={async () => { await backend.setSelfPay([row.userId]); await onChanged(); }}>{t("confirmSelfPay")}</button>
               <button className="btn" onClick={() => setMode("edit")}>{t("editAmount")}</button>

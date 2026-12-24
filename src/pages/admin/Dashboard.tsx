@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { payMethodOf } from "@core/payout.ts";
 import { useI18n } from "../../i18n";
 import { flagText } from "../../lib/flags";
 import { type Backend, type EmployeeRow, statusOf } from "../../lib/types";
@@ -11,8 +12,9 @@ const PENDING = ["proposed", "approved"];
 export default function Dashboard({ backend, data, refresh, notify }: {
   backend: Backend; data: AdminData; refresh: Refresh; notify: (m: string) => void;
 }) {
-  const { t, pick, yen } = useI18n();
+  const { t, tDoc, pick, yen } = useI18n();
   const { rows, exports, rules } = data;
+  const method = payMethodOf(rules.payMethod);
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<string[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -31,7 +33,7 @@ export default function Dashboard({ backend, data, refresh, notify }: {
 
   const follow = rows.filter((r) => statusOf(r) === "follow_up");
 
-  // Approve (the proposed or an edited amount) and export the payroll CSV in one step
+  // Approve (the proposed or an edited amount) and export the payment CSV in one step
   const approveAndExport = async (ids: string[], edit?: { examFee: number; passBonus: number; note: string }) => {
     setBusy(true);
     setResult(null);
@@ -47,9 +49,10 @@ export default function Dashboard({ backend, data, refresh, notify }: {
         await refresh();
         const total = ready.reduce((s, r) => s + r.award!.examFee + r.award!.passBonus, 0);
         const names = ready.map((r) => pick(r.name, r.nameEn)).join(pick("、", ", "));
+        const noNumber = ready.filter((r) => !r.employeeNo).map((r) => pick(r.name, r.nameEn));
         setResult({ ok: true, text: pick(
-          `${names}（${ready.length}人・合計${yen(total)}）を承認し、給与CSVを保存しました。給与システムに取り込むと、給与と一緒に支給されます。`,
-          `Approved ${names} (${ready.length}, ${yen(total)} in all) and saved the payroll CSV. Import it into your payroll system to pay it with the salary.`) });
+          `${names}（${ready.length}人・合計${yen(total)}）を承認し、${t(`pmDoc_${method}`)}を保存しました。${t(`pmNext_${method}`)}`,
+          `Approved ${names} (${ready.length}, ${yen(total)} in all) and saved the ${t(`pmDoc_${method}`)}. ${t(`pmNext_${method}`)}`) + (noNumber.length ? ` ${t("noEmployeeNo")}${noNumber.join(pick("、", ", "))}` : "") });
       }
       setSelected([]);
     } catch (e) {
@@ -67,7 +70,7 @@ export default function Dashboard({ backend, data, refresh, notify }: {
         <div className="card kpi"><div className="k">{t("kpiEmployees")}</div><div className="v">{rows.length}<small>{t("people")}</small></div><div className="s">&nbsp;</div></div>
         <div className="card kpi"><div className="k">{t("kpiPlanned")}</div><div className="v">{yen(kpi.planned)}</div><div className="s">{t("kpiPlannedSub")}</div></div>
         <div className="card kpi good"><div className="k">{t("kpiSelfPay")}</div><div className="v">{kpi.selfPay}<small>{t("people")}</small></div><div className="s">{t("kpiSaved")} {yen(kpi.saved)}</div></div>
-        <div className="card kpi"><div className="k">{t("kpiPaid")}</div><div className="v">{yen(kpi.paid)}</div><div className="s">{t("kpiPaidSub")}・{exports.reduce((s, e) => s + e.count, 0)}{t("people")}</div></div>
+        <div className="card kpi"><div className="k">{t("kpiPaid")}</div><div className="v">{yen(kpi.paid)}</div><div className="s">{exports.reduce((s, e) => s + e.count, 0)}{t("people")}</div></div>
       </section>
 
       <section className="card check-card">
@@ -97,7 +100,7 @@ export default function Dashboard({ backend, data, refresh, notify }: {
           {selected.length > 0
             ? <span className="muted">{selected.length}{t("selected")}</span>
             : <span className="muted" style={{ fontSize: 12, maxWidth: 420 }}>{t("selectHint")}</span>}
-          <button className="btn pay" disabled={!selected.length || busy} onClick={() => approveAndExport(selected)}>{busy ? t("exporting") : t("bulkApprove")}</button>
+          <button className="btn pay" disabled={!selected.length || busy} onClick={() => approveAndExport(selected)}>{busy ? t("exporting") : tDoc("bulkApprove", method)}</button>
         </div>
         {result && (
           <div className={`pay-result ${result.ok ? "ok" : "ng"}`} role="status">

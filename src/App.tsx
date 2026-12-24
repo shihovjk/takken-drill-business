@@ -3,21 +3,28 @@ import { useI18n } from "./i18n";
 import { loadBackend } from "./lib/backend";
 import type { Backend, Session } from "./lib/types";
 import Login from "./pages/Login";
+import SetPassword from "./pages/SetPassword";
 
 // Each side loads only its own code (the admin grid is the large part)
 const AdminApp = lazy(() => import("./pages/admin/AdminApp"));
+const OperatorApp = lazy(() => import("./pages/operator/OperatorApp"));
+const isOperator = new URLSearchParams(location.search).has("operator");
 const EmployeeApp = lazy(() => import("./pages/employee/EmployeeApp"));
 
 export default function App() {
   const [backend, setBackend] = useState<Backend | null>(null);
   const [session, setSession] = useState<Session | null | undefined>(undefined);
 
+  const [step, setStep] = useState<"set" | "expired" | null>(null); // arrived from an email link
+
   useEffect(() => {
-    loadBackend().then(async (b) => { setBackend(b); setSession(await b.session()); });
+    loadBackend().then(async (b) => { setBackend(b); const s = await b.session(); setStep(await b.passwordStep()); setSession(s); });
   }, []);
 
   if (!backend || session === undefined) return <div className="login"><span className="muted">Loading…</span></div>;
-  if (!session) return <Login backend={backend} onSignedIn={setSession} />;
+  if (step === "set") return <SetPassword backend={backend} onDone={() => setStep(null)} />;
+  if (isOperator) return <Suspense fallback={null}><OperatorApp backend={backend} /></Suspense>;
+  if (!session) return <Login backend={backend} linkExpired={step === "expired"} onSignedIn={setSession} />;
   const signOut = async () => { await backend.signOut(); setSession(null); };
   return (
     <Suspense fallback={<div className="login"><span className="muted">Loading…</span></div>}>
@@ -28,8 +35,8 @@ export default function App() {
   );
 }
 
-export function TopBar({ backend, session, nav, onSignOut }: {
-  backend: Backend; session: Session; onSignOut: () => void;
+export function TopBar({ session, nav, onSignOut }: {
+  session: Session; onSignOut: () => void;
   nav: { items: { id: string; label: string }[]; current: string; go: (id: string) => void };
 }) {
   const { t, lang, setLang, pick } = useI18n();
@@ -51,13 +58,6 @@ export function TopBar({ backend, session, nav, onSignOut }: {
           </div>
         </div>
       </header>
-      {backend.mode === "demo" && <DemoBanner />}
     </>
   );
-}
-
-function DemoBanner() {
-  const { t } = useI18n();
-  const reset = async () => { (await import("./lib/demoBackend")).resetDemo(); location.reload(); };
-  return <div className="demo-banner">{t("demoBanner")}<button onClick={reset}>{t("resetDemo")}</button></div>;
 }

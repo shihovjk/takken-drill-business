@@ -3,21 +3,37 @@
 // through an Edge Function.
 import { createClient } from "@supabase/supabase-js";
 import { DEFAULT_RULES, type AwardRules } from "@core/award.ts";
+import type { Billing, Overview } from "@core/billing.ts";
+import { cleanEmployeeNo, payMethodOf, type CsvFile } from "@core/payout.ts";
 import type { Attempt } from "@core/metrics.ts";
 import { download } from "./download";
 import type { Award, Backend, EmployeeRow, ExportRecord, MyView, Session } from "./types";
 
 type AwardDb = {
   id: string; status: Award["status"]; exam_fee: number; pass_bonus: number; currency: string; flags: Award["flags"];
-  edited_note: string | null; confirmed_at: string; export_id: string | null;
+  edited_note: string | null; confirmed_at: string; export_id: string | null; pay_method: string | null;
 };
 
 const toAward = (a: AwardDb): Award => ({
   id: a.id, status: a.status, examFee: a.exam_fee, passBonus: a.pass_bonus, currency: a.currency, flags: a.flags,
   editedNote: a.edited_note, confirmedAt: a.confirmed_at, exportId: a.export_id,
+  payMethod: a.pay_method ? payMethodOf(a.pay_method) : null,
 });
 
-type CsvFile = { name: string; mime: string; content: string };
+// Invitation and password-reset emails land here with the outcome in the URL hash. Read it at load,
+// before supabase-js takes the hash away. The flag outlives a reload, so nobody ends up in the app
+// without a password they could sign in with next time.
+const NEED_PW = "tdb-set-password";
+const hash = new URLSearchParams(location.hash.slice(1));
+const needPassword = (on?: boolean) => {
+  try {
+    if (on === true) localStorage.setItem(NEED_PW, "1");
+    if (on === false) localStorage.removeItem(NEED_PW);
+    return localStorage.getItem(NEED_PW) === "1";
+  } catch { return !!on; }
+};
+if (hash.has("access_token") && ["invite", "recovery"].includes(hash.get("type") ?? "")) needPassword(true);
+let linkExpired = hash.has("error");
 
 export async function createLiveBackend(url: string, key: string): Promise<Backend> {
   const sb = createClient(url, key);
@@ -71,15 +87,37 @@ export async function createLiveBackend(url: string, key: string): Promise<Backe
   return {
     mode: "live",
     session: loadSession,
-    demoLogins: () => [],
-    async signIn(email, password) {
-      const { error } = await sb.auth.signInWithPassword({ email, password: password ?? "" });
+    sampleEmail: () => null,
+    async signIn(email, password, role) {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
       if (error) throw new Error(error.message);
+      needPassword(false);
+      linkExpired = false;
       const s = await loadSession();
-      if (!s) throw new Error("This account is not a member of any company yet.");
+      if (!s || s.role !== role) {
+        await sb.auth.signOut({ scope: "local" });
+        me = null;
+        throw new Error(s ? "wrong role" : "not a member");
+      }
       return s;
     },
-    async signOut() { await sb.auth.signOut(); me = null; },
+    async signOut() { await sb.auth.signOut(); me = null; needPassword(false); },
+    async passwordStep() {
+      const { data } = await sb.auth.getSession();
+      if (data.session) return needPassword() ? "set" : null;
+      return linkExpired ? "expired" : null;
+    },
+    async sendPasswordReset(email) {
+      // Someone whose invitation email expired still has to join the company, so keep the invitation in the link
+      const invite = new URLSearchParams(location.search).get("invite");
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + (invite ? `/?invite=${encodeURIComponent(invite)}` : "") });
+      if (error) throw new Error(error.status === 429 ? "mail limit" : error.message);
+    },
+    async setPassword(password) {
+      const { error } = await sb.auth.updateUser({ password });
+      if (error) throw new Error(error.code === "same_password" || error.code === "weak_password" ? error.code : error.message);
+      needPassword(false);
+    },
 
     async employees() { dashP = dashboard(); return (await dashP).rows; },
     async exports() { return (await (dashP ??= dashboard())).exports; },
@@ -95,9 +133,28 @@ export async function createLiveBackend(url: string, key: string): Promise<Backe
     async confirm(ids, edit) { await fn("awards", { action: "confirm", ids, edit }); },
     async setSelfPay(ids) { await fn("awards", { action: "self_pay", ids }); },
     async setExamResult(id, result) { await fn("awards", { action: "exam_result", id, result }); },
+    async removeEmployee(id) { await fn("invite", { action: "remove", id }); },
+    async setEmployeeNo(id, no) {
+      const { error } = await sb.from("company_members").update({ employee_no: cleanEmployeeNo(no) || null }).eq("company_id", me!.companyId).eq("user_id", id);
+      if (error) throw new Error(error.code === "23505" ? "employee number already used" : error.message);
+    },
     async sendFollowUp(id, message) { await fn("awards", { action: "follow_up", id, message }); },
     async exportCsv(ids) { download((await fn<{ file: CsvFile }>("awards", { action: "export", ids })).file); },
     async downloadCsv(exportId) { download((await fn<{ file: CsvFile }>("awards", { action: "csv", exportId })).file); },
+
+    async billing() { return fn<Billing>("billing", { action: "status" }); },
+    async startBilling(method) { return (await fn<{ url: string | null }>("billing", { action: "start", method })).url; },
+    async billingPortal() { return (await fn<{ url: string }>("billing", { action: "portal" })).url; },
+
+    async operatorSignIn(email, password) {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw new Error(error.message);
+    },
+    async overview() {
+      const { data } = await sb.auth.getSession();
+      if (!data.session) throw new Error("login");
+      return fn<Overview>("operator");
+    },
 
     async me(): Promise<MyView> {
       const [{ data: consent }, attempts, { data: award }, { data: messages }, { data: reads }] = await Promise.all([

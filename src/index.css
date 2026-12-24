@@ -44,8 +44,6 @@ a { color: var(--brand); }
 .lang button { background: none; border: 0; color: #cbd5e1; padding: 4px 9px; font-size: 12px; }
 .lang button.on { background: #fff; color: var(--ink); }
 .link-btn { background: none; border: 0; color: #cbd5e1; text-decoration: underline; padding: 0; font-size: 13px; }
-.demo-banner { background: #fff7e0; color: #7a5a00; font-size: 12.5px; text-align: center; padding: 6px 16px; border-bottom: 1px solid #f3e2b0; }
-.demo-banner button { margin-left: 10px; background: none; border: 0; text-decoration: underline; color: inherit; padding: 0; }
 .page { max-width: 1320px; margin: 0 auto; padding: 20px 16px 48px; }
 .page.narrow { max-width: 760px; }
 
@@ -184,7 +182,7 @@ table.pace td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .exp .law { color: var(--muted); font-size: 12px; }
 
 /* Narrow screens: put the navigation on its own row so it never collapses to nothing */
-@media (max-width: 1000px) {
+@media (max-width: 1280px) {
   .topbar-in { height: auto; flex-wrap: wrap; padding-top: 8px; padding-bottom: 6px; row-gap: 4px; }
   .brand { flex: 1; }
   .who { display: none; }
@@ -199,3 +197,37 @@ table.pace td.n { text-align: right; font-variant-numeric: tabular-nums; }
 /* "for Business" next to the product name, small */
 .biz-tag { margin-left: 8px; padding: 1px 6px; border: 1px solid currentColor; border-radius: 5px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; opacity: .7; vertical-align: middle; white-space: nowrap; }
 .login-card h1 .biz-tag { font-size: 12px; position: relative; top: -2px; }
+
+/* Payment method (award rules) and employee numbers (members) */
+.pay-methods { border: 0; border-top: 1px solid var(--line); padding: 16px 0 0; margin: 18px 0 14px; gap: 10px; }
+.pay-methods legend { float: left; width: 100%; padding: 0; font-weight: 700; }
+.pay-methods p { margin: 0; font-size: 13px; }
+.pay-methods .radio-row { align-items: flex-start; }
+.pay-methods .radio-row input { margin-top: 4px; }
+.pay-methods .radio-row .muted { font-size: 13px; }
+.emp-no { width: 130px; border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; background: #fff; }
+
+/* Login: role choice, then email */
+.login-opts .btn { text-align: left; }
+.login-opts small { display: block; margin-top: 2px; font-weight: 400; color: var(--muted); }
+.login-card .field input { max-width: none; }
+.login-role { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; padding: 10px 12px; border-radius: 9px; background: var(--bg); }
+.login-role .link-btn { color: var(--muted); }
+.member-search { width: 100%; max-width: 340px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; background: #fff; }
+
+/* Plan & billing */
+.b-overdue { background: var(--bad-soft); color: var(--bad); }
+.bill-total { margin: 0 0 16px; } .bill-total b { font-size: 24px; margin-left: 6px; }
+.bill-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.bill-options > div { display: flex; flex-direction: column; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.bill-options p { font-size: 13px; margin: 6px 0 12px; flex: 1; }
+.bill-ok { margin: 0 0 10px; padding: 10px 12px; border-radius: 8px; background: var(--ok-soft); color: var(--ok); }
+.bill-warn { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 16px; padding: 10px 14px; border-radius: 10px; background: var(--bad-soft); color: var(--bad); }
+
+/* Operator's list */
+.op-card { overflow-x: auto; padding: 8px 16px; }
+.op-table { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+.op-table th { text-align: left; color: var(--ink-2); font-size: 12px; }
+.op-table th, .op-table td { padding: 10px 10px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.op-table .muted, .op-table .lo { font-size: 12px; }
+.op-table .num { font-variant-numeric: tabular-nums; }

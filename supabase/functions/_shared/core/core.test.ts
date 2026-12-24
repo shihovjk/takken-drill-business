@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { clampAward, DEFAULT_RULES, ruleAward } from "./award.ts";
+import { liveSubscription, type StripeSubscription, toCompanyRow, toInvoices, toSubscription } from "./billing.ts";
+import { cleanEmployeeNo, payCsv, payMethodOf } from "./payout.ts";
 import { daysLeft, examDateFor, paceDiagnosis } from "./exam.ts";
 import { type Attempt, computeMetrics } from "./metrics.ts";
 
@@ -71,6 +73,51 @@ describe("award", () => {
 });
 
 import { propose } from "./signals.ts";
+
+describe("billing", () => {
+  const sub = (o: Partial<StripeSubscription>): StripeSubscription => ({ id: "s", status: "active", start_date: 1_700_000_000, collection_method: "charge_automatically", cancel_at: null, cancel_at_period_end: false, items: { data: [{ id: "i", quantity: 3, current_period_end: 1_800_000_000, price: { id: "p" } }] }, ...o });
+  it("finds the contract in force, not an ended or never-paid one", () => {
+    expect(liveSubscription([sub({ id: "a", status: "canceled" }), sub({ id: "b", status: "incomplete" })])).toBeNull();
+    expect(liveSubscription([sub({ id: "a", status: "canceled" }), sub({ id: "b", status: "past_due" })])?.id).toBe("b");
+  });
+  it("summarizes a contract", () => {
+    expect(toSubscription(sub({}))).toMatchObject({ status: "active", method: "card", quantity: 3, endsAt: null });
+    expect(toSubscription(sub({ status: "unpaid", collection_method: "send_invoice" }))).toMatchObject({ status: "past_due", method: "bank" });
+    const ending = toSubscription(sub({ cancel_at_period_end: true }))!;
+    expect(ending.endsAt).toBe(ending.nextAt);
+  });
+  it("shows the operator where each company stands", () => {
+    const c = { id: "c", name: "A", since: "", employees: 4, stripeUrl: null };
+    const open = (due: number) => [{ id: "v", number: null, created: 1, total: 1500, status: "open", due_date: due, hosted_invoice_url: null }];
+    const now = 2_000_000;
+    expect(toCompanyRow(c, 500, [], [], now)).toMatchObject({ state: "none", monthly: 2000, unpaid: 0 });
+    expect(toCompanyRow(c, 500, [sub({ status: "canceled" })], [], now).state).toBe("ended");
+    expect(toCompanyRow(c, 500, [sub({})], open(3000), now)).toMatchObject({ state: "active", monthly: 1500, unpaid: 1500 });
+    expect(toCompanyRow(c, 500, [sub({})], open(1000), now).state).toBe("overdue");
+    expect(toCompanyRow(c, 500, [sub({ cancel_at_period_end: true })], [], now).state).toBe("ending");
+  });
+  it("marks unpaid invoices past their due date and hides drafts", () => {
+    const inv = (status: string, due: number | null) => ({ id: status, number: null, created: 1000, total: 500, status, due_date: due, hosted_invoice_url: null });
+    expect(toInvoices([inv("draft", null), inv("open", 3000), inv("open", 1000), inv("paid", 1000)], 2_000_000).map((i) => i.status)).toEqual(["open", "overdue", "paid"]);
+  });
+});
+
+describe("payout", () => {
+  it("falls back to payroll when the method is missing or unknown", () => {
+    expect(payMethodOf(undefined)).toBe("payroll");
+    expect(payMethodOf("bitcoin")).toBe("payroll");
+    expect(payMethodOf("bank")).toBe("bank");
+  });
+  it("cleans employee numbers but keeps leading zeros", () => {
+    expect(cleanEmployeeNo(" ００１２ ")).toBe("0012");
+    expect(cleanEmployeeNo(null)).toBe("");
+  });
+  it("writes one CSV line per employee, starting with the employee number", () => {
+    const f = payCsv("bank", "2026-12-22", [{ employeeNo: "0012", name: '佐藤 "健"', dept: "営業,1課", examFee: 8200, passBonus: 30000 }]);
+    expect(f.name).toBe("takken-awards-bank-2026-12-22.csv");
+    expect(f.content).toBe('\uFEFF"社員番号","氏名","部署","受験費用","合格奨励金","合計"\r\n"0012","佐藤 ""健""","営業,1課","8200","30000","38200"');
+  });
+});
 
 describe("propose", () => {
   const steady: Attempt[] = Array.from({ length: 400 }, (_, i) => ({

@@ -60,12 +60,12 @@
       loading: "読み込んでいます…", message: "会社からのメッセージ", title: "受験費用・合格奨励金",
       notYet: "会社の確認が終わると、ここに支給額が表示されます。勉強を続けて、受験費用の支給をめざしましょう。",
       examFee: "受験費用", passBonus: "合格奨励金", total: "合計", confirmedOn: "承認日", method: "支払い方法", signout: "ログアウト",
-      status: { approved: "支給予定", exported: "給与で支給", self_pay: "自己負担" },
-      steps: ["学習中", "会社が承認", "給与で支給"],
+      status: { approved: "支給予定", exported: "支給手続き済み", self_pay: "自己負担" },
+      steps: ["学習中", "会社が承認", "支給手続き"],
       rulesTitle: "会社の支給ルール", upTo: "最大", feeAny: "真剣に勉強した人に、合否にかかわらず", feePassed: "真剣に勉強して合格した人に", bonusWhen: "合格した人に",
       adjusted: "会社が金額を調整しました",
       selfPayNote: "今回は受験費用が自己負担になりました。会社からのメッセージがあれば、上に表示されています。",
-      viaPayroll: "給与と一緒に支給",
+      via: { payroll: "給与と一緒に支給", bank: "銀行振込（給与とは別）", cash: "現金", paypal: "PayPal" },
       studyTitle: "あなたの学習（直近8週間）", minutes: "学習時間", goal: "目安", days: "学習した日", answered: "解いた問題", accuracy: "正答率", speed: "1問あたりの時間",
       unitMin: "分", unitDay: "日", unitQ: "問", unitSec: "秒", weekly: "週ごとの学習時間（左が8週前）",
       howJudged: "支給額は、学習時間に加えて、正答率と1問あたりの時間の組み合わせ（問題を読まずに答えていないか）を会社のルールで確かめ、会社の担当者が確認して決めます。",
@@ -76,12 +76,12 @@
       loading: "Loading…", message: "Message from your company", title: "Exam fee & pass bonus",
       notYet: "Once your company has reviewed your study, your award appears here. Keep studying to get your exam fee covered.",
       examFee: "Exam fee", passBonus: "Pass bonus", total: "Total", confirmedOn: "Approved on", method: "Paid by", signout: "Sign out",
-      status: { approved: "To be paid", exported: "Paid with salary", self_pay: "Self-pay" },
-      steps: ["Studying", "Approved", "Paid with salary"],
+      status: { approved: "To be paid", exported: "Sent for payment", self_pay: "Self-pay" },
+      steps: ["Studying", "Approved", "Sent for payment"],
       rulesTitle: "Your company's award rules", upTo: "up to", feeAny: "for genuine study, pass or fail", feePassed: "for genuine study, if you pass", bonusWhen: "if you pass",
       adjusted: "Your company adjusted the amount",
       selfPayNote: "This time you pay the exam fee yourself. Any message from your company is shown above.",
-      viaPayroll: "With your salary",
+      via: { payroll: "With your salary", bank: "Bank transfer (separate from salary)", cash: "Cash", paypal: "PayPal" },
       studyTitle: "Your study (last 8 weeks)", minutes: "Study time", goal: "goal", days: "Study days", answered: "Questions answered", accuracy: "Accuracy", speed: "Time per question",
       unitMin: " min", unitDay: " days", unitQ: "", unitSec: " s", weekly: "Study time per week (oldest on the left)",
       howJudged: "Your award depends on study time, and on accuracy and time per question together (so answers are not picked without reading), checked by your company's rules. A person at your company reviews it and decides.",
@@ -130,7 +130,7 @@
       html += '<table class="pace"><tbody>' + row(t.examFee, yen(a.examFee)) + row(t.passBonus, yen(a.passBonus)) +
         row(t.total, "<b>" + yen(a.examFee + a.passBonus) + "</b>");
       if (a.confirmedAt) html += row(t.confirmedOn, day(a.confirmedAt));
-      if (a.status !== "self_pay") html += row(t.method, t.viaPayroll);
+      if (a.status !== "self_pay") html += row(t.method, t.via[a.payMethod || (r && r.payMethod)] || t.via.payroll);
       html += "</tbody></table>";
       if (a.editedNote) html += '<p class="source-note" style="margin:10px 0 0">' + t.adjusted + "<br>" + esc(a.editedNote) + "</p>";
     }

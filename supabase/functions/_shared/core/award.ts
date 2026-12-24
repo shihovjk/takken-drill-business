@@ -1,6 +1,8 @@
 // Award rules set by the company, and the server-side guard that keeps an amount within them.
 // An admin may edit a proposal; this decides the ceiling, so an edited number is never trusted as-is.
 
+import type { PayMethod } from "./payout.ts";
+
 export type AwardRules = {
   currency: string; // "JPY"
   examFee: number; // exam fee reimbursed to employees who studied seriously
@@ -10,6 +12,7 @@ export type AwardRules = {
   // Optional, per company: chapters of the textbook (takken-drill.com/text/, 45 chapters) an employee
   // must have read for the exam fee. 0 = off (the default): reading is free and not judged.
   minTextChapters?: number;
+  payMethod?: PayMethod; // how approved awards are paid (payout.ts); missing = with the salary
 };
 
 export const TEXT_CHAPTERS = 45;
@@ -24,6 +27,7 @@ export const DEFAULT_RULES: AwardRules = {
   passBonus: 30000,
   minMinutes: 600,
   minTextChapters: 0,
+  payMethod: "payroll",
 };
 
 export type AwardProposal = { examFee: number; passBonus: number };
