@@ -66,7 +66,7 @@ The app runs on the takken-drill.com Supabase project (`pdephinhorjcolypxtcz`).
 4. **Deploy the functions.** `supabase link --project-ref pdephinhorjcolypxtcz`, then `supabase functions deploy dashboard awards invite billing operator`.
    - **Stripe.** Create a recurring monthly JPY price per employee, save the customer portal settings (card change and cancellation on, quantity changes off), enable bank transfers, and turn on invoice emails. Set `STRIPE_SECRET_KEY` and `STRIPE_PRICE_ID`; until then the billing page says sign-up is not available yet. Invoices, contracts and headcount are read from or written to Stripe directly, so no webhook is needed.
    - **Operator page.** `/?operator` lists all companies. Add yourself with the `insert into public.operators` line in `supabase/schema.sql`.
-5. **Frontend.** Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the takken-drill.com project), then `npm run build` and deploy `dist/` (Cloudflare Workers connected to this repository; build command `npm run build`, output `dist`, `NODE_VERSION=22`).
+5. **Frontend.** The public Supabase URL and anon key of the takken-drill.com project are in `.env.production`; do not also set `VITE_*` build variables in Cloudflare, they would override it. Run `npm run build` and deploy `dist/` (Cloudflare Workers connected to this repository; build command `npm run build`, output `dist`, `NODE_VERSION=22`).
 6. **A customer company.** `node scripts/create-company.ts "<company name>" <admin email> "<admin name>"` (needs `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `SITE_URL` in the environment). The admin then invites employees from the app.
 
 ### Tests

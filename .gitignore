@@ -27,6 +27,8 @@ dist-ssr
 .env
 .env.*
 !.env.example
+# Public browser values only (see the comment in the file)
+!.env.production
 supabase/functions/.env
 supabase/.temp
 supabase/.branches
