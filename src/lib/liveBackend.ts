@@ -110,7 +110,8 @@ export async function createLiveBackend(url: string, key: string): Promise<Backe
     async sendPasswordReset(email) {
       // Someone whose invitation email expired still has to join the company, so keep the invitation in the link
       const invite = new URLSearchParams(location.search).get("invite");
-      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + (invite ? `/?invite=${encodeURIComponent(invite)}` : "") });
+      // Keep the slash: without it the address misses the allowed https://biz.takken-drill.com/** and the link opens takken-drill.com
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/${invite ? `?invite=${encodeURIComponent(invite)}` : ""}` });
       if (error) throw new Error(error.status === 429 ? "mail limit" : error.message);
     },
     async setPassword(password) {
