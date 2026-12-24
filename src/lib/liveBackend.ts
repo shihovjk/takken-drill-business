@@ -142,9 +142,9 @@ export async function createLiveBackend(url: string, key: string): Promise<Backe
     async exportCsv(ids) { download((await fn<{ file: CsvFile }>("awards", { action: "export", ids })).file); },
     async downloadCsv(exportId) { download((await fn<{ file: CsvFile }>("awards", { action: "csv", exportId })).file); },
 
-    async billing() { return fn<Billing>("billing", { action: "status" }); },
-    async startBilling(method) { return (await fn<{ url: string | null }>("billing", { action: "start", method })).url; },
-    async billingPortal() { return (await fn<{ url: string }>("billing", { action: "portal" })).url; },
+    async billing() { return fn<Billing>("biz-billing", { action: "status" }); },
+    async startBilling(method) { return (await fn<{ url: string | null }>("biz-billing", { action: "start", method })).url; },
+    async billingPortal() { return (await fn<{ url: string }>("biz-billing", { action: "portal" })).url; },
 
     async operatorSignIn(email, password) {
       const { error } = await sb.auth.signInWithPassword({ email, password });

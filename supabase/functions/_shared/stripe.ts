@@ -2,8 +2,9 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { liveSubscription, type StripeSubscription } from "./core/billing.ts";
 
-const KEY = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
-export const PRICE = Deno.env.get("STRIPE_PRICE_ID") ?? "";
+// BIZ_: takken-drill.com keeps its own STRIPE_* secrets (and a "billing" function) in the same project
+const KEY = Deno.env.get("BIZ_STRIPE_SECRET_KEY") ?? "";
+export const PRICE = Deno.env.get("BIZ_STRIPE_PRICE_ID") ?? "";
 export const stripeReady = !!KEY && !!PRICE;
 
 type Params = { [k: string]: string | number | boolean | undefined | string[] | Params | Params[] };

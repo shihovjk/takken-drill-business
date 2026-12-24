@@ -25,7 +25,7 @@ Supabase Edge Functions (Deno)
    dashboard   accuracy & speed per employee, the proposed award, decisions, exports
    awards      approve / edit / self-pay / payment CSV export / exam result / follow-up message
    invite      invite employees
-   billing     the company's monthly fee through Stripe (card or bank transfer); only the Stripe customer id is stored
+   biz-billing the company's monthly fee through Stripe (card or bank transfer); only the Stripe customer id is stored
    operator    for the operator of this service: every company's headcount and contract status (/?operator)
 ```
 
@@ -63,8 +63,8 @@ The app runs on the takken-drill.com Supabase project (`pdephinhorjcolypxtcz`).
 1. **Tables.** Paste [`supabase/schema.sql`](supabase/schema.sql) into the project's SQL Editor and run it. It only touches this app's tables, and can be run again.
 2. **Auth.** In Authentication → URL Configuration, add `https://biz.takken-drill.com` and `https://biz.takken-drill.com/**` to the redirect URLs (invitation and password-reset links return there, some with `?invite=…`). Email sign-in must be enabled.
 3. **Edge Function secrets.** Copy [`supabase/functions/.env.example`](supabase/functions/.env.example) to `supabase/functions/.env`, then run `supabase secrets set --env-file supabase/functions/.env`. `ALLOWED_ORIGINS` must list every URL the frontend is served from, or the browser blocks the function calls (CORS).
-4. **Deploy the functions.** `supabase link --project-ref pdephinhorjcolypxtcz`, then `supabase functions deploy dashboard awards invite billing operator`.
-   - **Stripe.** Create a recurring monthly JPY price per employee, save the customer portal settings (card change and cancellation on, quantity changes off), enable bank transfers, and turn on invoice emails. Set `STRIPE_SECRET_KEY` and `STRIPE_PRICE_ID`; until then the billing page says sign-up is not available yet. Invoices, contracts and headcount are read from or written to Stripe directly, so no webhook is needed.
+4. **Deploy the functions.** `supabase link --project-ref pdephinhorjcolypxtcz`, then `supabase functions deploy dashboard awards invite biz-billing operator`.
+   - **Stripe.** Create a recurring monthly JPY price per employee, save the customer portal settings (card change and cancellation on, quantity changes off), enable bank transfers, and turn on invoice emails. Set `BIZ_STRIPE_SECRET_KEY` and `BIZ_STRIPE_PRICE_ID` (the `STRIPE_*` secrets and the `billing` and `stripe-webhook` functions in this project belong to takken-drill.com: never overwrite them); until then the billing page says sign-up is not available yet. Invoices, contracts and headcount are read from or written to Stripe directly, so no webhook is needed.
    - **Operator page.** `/?operator` lists all companies. Add yourself with the `insert into public.operators` line in `supabase/schema.sql`.
 5. **Frontend.** The public Supabase URL and anon key of the takken-drill.com project are in `.env.production`; do not also set `VITE_*` build variables in Cloudflare, they would override it. Run `npm run build` and deploy `dist/` (Cloudflare Workers connected to this repository; build command `npm run build`, output `dist`, `NODE_VERSION=22`).
 6. **A customer company.** `node scripts/create-company.ts "<company name>" <admin email> "<admin name>"` (needs `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `SITE_URL` in the environment). The admin then invites employees from the app.
