@@ -3,6 +3,7 @@ import type { CompanyRow, Overview } from "@core/billing.ts";
 import { useI18n } from "../../i18n";
 import type { Backend } from "../../lib/types";
 import LoginCard from "../LoginCard";
+import SignInForm from "../SignInForm";
 
 // Only for the operator of this service, at /?operator. Nothing in the customers' screens links here,
 // and the server refuses anyone who is not in the operators table.
@@ -11,36 +12,21 @@ export default function OperatorApp({ backend }: { backend: Backend }) {
   const [data, setData] = useState<Overview | null>(null);
   const [state, setState] = useState<"loading" | "login" | "ready">("loading");
   const [error, setError] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try { setData(await backend.overview()); setState("ready"); }
     catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (msg !== "login") setError(msg === "operator only" ? t("opOnly") : msg);
+      setError(msg === "login" ? backend.arrival().problem ?? "" : msg);
       setState("login");
     }
-  }, [backend, t]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- once; t changes with the language
-  useEffect(() => { load(); }, []);
+  }, [backend]);
+  useEffect(() => { load(); }, [load]);
 
   if (state === "loading") return <div className="login"><span className="muted">Loading…</span></div>;
   if (state === "login" || !data) return (
     <LoginCard>
-      <form onSubmit={async (e) => {
-        e.preventDefault(); setError(""); setBusy(true);
-        try { await backend.operatorSignIn(email.trim(), password); await load(); }
-        catch (err) { const msg = err instanceof Error ? err.message : String(err); setError(/invalid login credentials/i.test(msg) ? t("badLogin") : msg); }
-        setBusy(false);
-      }}>
-        <div className="login-role"><b>{t("opTitle")}</b></div>
-        <label className="field"><span>{t("email")}</span><input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" /></label>
-        <label className="field"><span>{t("password")}</span><input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
-        <button className="btn primary" type="submit" disabled={busy}>{t("signIn")}</button>
-      </form>
-      {error && <p role="alert" style={{ color: "var(--bad)", marginBottom: 0 }}>{error}</p>}
+      <SignInForm key={error} backend={backend} role={null} target="operator" title={t("opTitle")} problem={error} onSignedIn={load} />
     </LoginCard>
   );
 

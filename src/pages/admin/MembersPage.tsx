@@ -7,7 +7,7 @@ import type { AdminData } from "./AdminApp";
 // "佐藤健太", "佐藤 健太" and full-width letters or digits all match
 const searchable = (v: string) => v.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 
-// Invite employees. They get an email, set a password, consent to data sharing, and start studying.
+// Invite employees. They get an email, sign in, consent to data sharing, and start studying.
 export default function MembersPage({ backend, data, onChanged, notify }: { backend: Backend; data: AdminData; onChanged: () => void; notify: (m: string) => void }) {
   const { t, pick } = useI18n();
   // Server messages (English) shown to the admin in their language

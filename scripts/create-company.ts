@@ -1,9 +1,9 @@
-// Adds a customer company and invites its first admin (there is no self sign-up yet).
+// Adds a customer company and an invitation for its first admin (there is no self sign-up yet).
 //
 //   node scripts/create-company.ts "<company name>" <admin email> "<admin name>"
 //
 // Env (in .env, never commit real values): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SITE_URL
-// The admin gets Supabase's invitation email; the link is also printed in case the email does not arrive.
+// Prints the link to send to the admin, who signs in with that address (Google, or a code by email).
 import { createClient } from "@supabase/supabase-js";
 
 const [name, email, adminName] = process.argv.slice(2);
@@ -22,7 +22,4 @@ const { data: inv, error: invError } = await db.from("invitations")
 if (invError) throw new Error(invError.message);
 
 const link = `${site}/?invite=${inv.token}`;
-const { error: mailError } = await db.auth.admin.inviteUserByEmail(email, { redirectTo: link });
-console.log(`company ${company.id}: ${name}`);
-// An existing account (e.g. someone who already uses takken-drill.com) cannot be invited again; send the link instead
-console.log(mailError ? `invitation email not sent (${mailError.message}); send this link: ${link}` : `invitation sent to ${email} (${link})`);
+console.log(`send this link to ${email}: ${link}`);

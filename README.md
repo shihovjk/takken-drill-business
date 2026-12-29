@@ -18,7 +18,7 @@ Each employee's study log is checked against the company's award rules: study ti
 
 ```
 React + TypeScript + AG Grid (Vite, Cloudflare Workers static assets, biz.takken-drill.com)
-   │  Supabase Auth (email + password, invitations)
+   │  Supabase Auth (Google, or a one-time code by email; no passwords)
    │  Postgres with row-level security (company isolation, consent before any answer is recorded)
    ▼
 Supabase Edge Functions (Deno)
@@ -61,9 +61,9 @@ npm run dev   # http://localhost:5180
 The app runs on the takken-drill.com Supabase project (`pdephinhorjcolypxtcz`).
 
 1. **Tables.** Paste [`supabase/schema.sql`](supabase/schema.sql) into the project's SQL Editor and run it. It only touches this app's tables, and can be run again.
-2. **Auth.** In Authentication → URL Configuration, add `https://biz.takken-drill.com` and `https://biz.takken-drill.com/**` to the redirect URLs (invitation and password-reset links return there, some with `?invite=…`). Email sign-in must be enabled.
+2. **Auth.** In Authentication → URL Configuration, add `https://biz.takken-drill.com` and `https://biz.takken-drill.com/**` to the redirect URLs (Google sign-in returns there, some with `?invite=…`). The Google and Email providers must be enabled. Invitations and sign-in codes are sent by our functions through the `SMTP_USER` / `SMTP_PASS` secrets, which takken-drill.com also uses, because Supabase's built-in mailer only delivers to the project team.
 3. **Edge Function secrets.** Copy [`supabase/functions/.env.example`](supabase/functions/.env.example) to `supabase/functions/.env`, then run `supabase secrets set --env-file supabase/functions/.env`. `ALLOWED_ORIGINS` must list every URL the frontend is served from, or the browser blocks the function calls (CORS).
-4. **Deploy the functions.** `supabase link --project-ref pdephinhorjcolypxtcz`, then `supabase functions deploy dashboard awards invite biz-billing operator`.
+4. **Deploy the functions.** `supabase link --project-ref pdephinhorjcolypxtcz`, then `supabase functions deploy dashboard awards invite login-code biz-billing operator`.
    - **Stripe.** Create a recurring monthly JPY price per employee, save the customer portal settings (card change and cancellation on, quantity changes off), enable bank transfers, and turn on invoice emails. Set `BIZ_STRIPE_SECRET_KEY` and `BIZ_STRIPE_PRICE_ID` (the `STRIPE_*` secrets and the `billing` and `stripe-webhook` functions in this project belong to takken-drill.com: never overwrite them); until then the billing page says sign-up is not available yet. Invoices, contracts and headcount are read from or written to Stripe directly, so no webhook is needed.
    - **Operator page.** `/?operator` lists all companies. Add yourself with the `insert into public.operators` line in `supabase/schema.sql`.
 5. **Frontend.** The public Supabase URL and anon key of the takken-drill.com project are in `.env.production`; do not also set `VITE_*` build variables in Cloudflare, they would override it. Run `npm run build` and deploy `dist/` (Cloudflare Workers connected to this repository; build command `npm run build`, output `dist`, `NODE_VERSION=22`).

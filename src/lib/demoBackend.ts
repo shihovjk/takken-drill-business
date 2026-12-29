@@ -111,6 +111,7 @@ export async function createDemoBackend(): Promise<Backend> {
 
   const current = () => employees.filter((m) => !st.removed?.includes(m.key));
 
+  let sampleLogin = "";
   const session = (): Session | null => {
     if (!st.user) return null;
     const m = memberOf(st.user);
@@ -121,19 +122,19 @@ export async function createDemoBackend(): Promise<Backend> {
     mode: "demo",
     async session() { return session(); },
     sampleEmail: (role) => emailOf(role === "admin" ? "admin" : "e02"),
-    // Fictional people, so there is no password to check
-    async signIn(email, _password, role) {
-      const m = data.members.find((x) => emailOf(x.key) === email.trim().toLowerCase());
+    // Fictional people, so the email address alone signs in
+    async signInWithGoogle() {},
+    async sendCode(email) { sampleLogin = email.trim().toLowerCase(); },
+    async verifyCode() {},
+    async enter(role) {
+      const m = data.members.find((x) => emailOf(x.key) === sampleLogin);
       if (!m || st.removed?.includes(m.key)) throw new Error("not a member");
-      if (m.role !== role) throw new Error("wrong role");
+      if (role && m.role !== role) throw new Error("wrong role");
       st.user = m.key; save();
       return session()!;
     },
+    arrival: () => ({ problem: null, role: null, invited: false }),
     async signOut() { st.user = null; save(); },
-    // No passwords here (see signIn)
-    async passwordStep() { return null; },
-    async sendPasswordReset() {},
-    async setPassword() {},
 
     async employees() { return current().map((m) => row(m.key)); },
     async exports() { return st.exports.map((e) => ({ ...e, method: payMethodOf(e.method) })); },
@@ -194,7 +195,6 @@ export async function createDemoBackend(): Promise<Backend> {
     async startBilling(method) { await wait(300); st.billing = { method, at: new Date().toISOString() }; save(); return null; },
     async billingPortal() { return null; },
 
-    async operatorSignIn() {},
     // Fictional companies, one for each state
     async overview() {
       const sec = (days: number) => Math.floor(LOADED_AT / 1000) + days * 86_400;

@@ -7,7 +7,7 @@ import type { Billing, Overview } from "@core/billing.ts";
 import { cleanEmployeeNo, payMethodOf, type CsvFile } from "@core/payout.ts";
 import type { Attempt } from "@core/metrics.ts";
 import { download } from "./download";
-import type { Award, Backend, EmployeeRow, ExportRecord, MyView, Session } from "./types";
+import type { Award, Backend, EmployeeRow, ExportRecord, MyView, Role, Session } from "./types";
 
 type AwardDb = {
   id: string; status: Award["status"]; exam_fee: number; pass_bonus: number; currency: string; flags: Award["flags"];
@@ -20,20 +20,15 @@ const toAward = (a: AwardDb): Award => ({
   payMethod: a.pay_method ? payMethodOf(a.pay_method) : null,
 });
 
-// Invitation and password-reset emails land here with the outcome in the URL hash. Read it at load,
-// before supabase-js takes the hash away. The flag outlives a reload, so nobody ends up in the app
-// without a password they could sign in with next time.
-const NEED_PW = "tdb-set-password";
-const hash = new URLSearchParams(location.hash.slice(1));
-const needPassword = (on?: boolean) => {
-  try {
-    if (on === true) localStorage.setItem(NEED_PW, "1");
-    if (on === false) localStorage.removeItem(NEED_PW);
-    return localStorage.getItem(NEED_PW) === "1";
-  } catch { return !!on; }
-};
-if (hash.has("access_token") && ["invite", "recovery"].includes(hash.get("type") ?? "")) needPassword(true);
-let linkExpired = hash.has("error");
+// Coming back from Google: which sign-in was chosen before leaving, and whether Google said no.
+// Read at load, before supabase-js takes the hash away.
+const TARGET = "tdb-sign-in";
+type Target = Role | "invited" | "operator";
+const target = (() => {
+  try { const v = sessionStorage.getItem(TARGET); sessionStorage.removeItem(TARGET); return v as Target | null; } catch { return null; }
+})();
+const refused = [location.hash.slice(1), location.search].some((s) => new URLSearchParams(s).has("error"));
+const inviteToken = () => new URLSearchParams(location.search).get("invite");
 
 export async function createLiveBackend(url: string, key: string): Promise<Backend> {
   const sb = createClient(url, key);
@@ -51,17 +46,33 @@ export async function createLiveBackend(url: string, key: string): Promise<Backe
     return data as T;
   }
 
+  const leave = async () => { await sb.auth.signOut({ scope: "local" }); me = null; };
+
+  async function enter(role: Role | null): Promise<Session> {
+    const s = await loadSession();
+    if (!s || (role && s.role !== role)) { await leave(); throw new Error(s ? "wrong role" : "not a member"); }
+    return s;
+  }
+  let problem: string | null = target && refused ? "google" : null;
+
   async function loadSession(): Promise<Session | null> {
     const { data: { user } } = await sb.auth.getUser();
     if (!user) { me = null; return null; }
     // Joining through an invitation link (?invite=token)
-    const invite = new URLSearchParams(location.search).get("invite");
+    const invite = inviteToken();
+    let inviteFailed = "";
     if (invite) {
-      await fn("invite", { action: "accept", token: invite }).catch((e) => alert(e.message));
-      history.replaceState(null, "", location.pathname);
+      await fn("invite", { action: "accept", token: invite }).catch((e) => { inviteFailed = e.message; });
+      // Keep the invitation in the address, so they can sign in again with the right account
+      if (inviteFailed.includes("another email")) { await leave(); throw new Error("wrong account"); }
+      if (!inviteFailed || inviteFailed.includes("not found")) history.replaceState(null, "", location.pathname);
     }
     const { data: m } = await sb.from("company_members").select("company_id, role, display_name, companies(name)").eq("user_id", user.id).limit(1).maybeSingle();
-    if (!m) { me = null; return null; }
+    if (!m) {
+      me = null;
+      if (inviteFailed) { await leave(); throw new Error(inviteFailed.includes("not found") ? "invite expired" : inviteFailed); }
+      return null;
+    }
     me = { userId: user.id, companyId: m.company_id, role: m.role };
     const company = m.companies as unknown as { name: string };
     return { userId: user.id, role: m.role, name: m.display_name, nameEn: m.display_name, companyName: company.name, companyNameEn: company.name };
@@ -86,39 +97,31 @@ export async function createLiveBackend(url: string, key: string): Promise<Backe
 
   return {
     mode: "live",
-    session: loadSession,
+    async session() {
+      try {
+        const { data } = await sb.auth.getSession();
+        const back = data.session && target && target !== "operator";
+        return back ? await enter(target === "invited" ? null : target) : await loadSession();
+      } catch (e) { problem = e instanceof Error ? e.message : String(e); return null; }
+    },
+    enter,
+    arrival: () => ({ problem, role: target === "admin" || target === "employee" ? target : null, invited: !!inviteToken() }),
     sampleEmail: () => null,
-    async signIn(email, password, role) {
-      const { error } = await sb.auth.signInWithPassword({ email, password });
+    async signInWithGoogle(to) {
+      try { sessionStorage.setItem(TARGET, to); } catch { /* the role is then not checked on the way back */ }
+      const invite = inviteToken();
+      const query = to === "operator" ? "?operator" : invite ? `?invite=${encodeURIComponent(invite)}` : "";
+      // Keep the slash: without it the address misses the allowed https://biz.takken-drill.com/** and Google returns to takken-drill.com
+      const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}/${query}`, queryParams: { prompt: "select_account" } } });
       if (error) throw new Error(error.message);
-      needPassword(false);
-      linkExpired = false;
-      const s = await loadSession();
-      if (!s || s.role !== role) {
-        await sb.auth.signOut({ scope: "local" });
-        me = null;
-        throw new Error(s ? "wrong role" : "not a member");
-      }
-      return s;
     },
-    async signOut() { await sb.auth.signOut(); me = null; needPassword(false); },
-    async passwordStep() {
-      const { data } = await sb.auth.getSession();
-      if (data.session) return needPassword() ? "set" : null;
-      return linkExpired ? "expired" : null;
+    async sendCode(email) { await fn("login-code", { email }); },
+    async verifyCode(email, code) {
+      const token = code.normalize("NFKC").replace(/\D/g, ""); // full-width digits and spaces are fine
+      const { error } = await sb.auth.verifyOtp({ email: email.toLowerCase(), token, type: "email" });
+      if (error) throw new Error(error.status === 429 ? "wait" : error.status && error.status < 500 ? "bad code" : error.message);
     },
-    async sendPasswordReset(email) {
-      // Someone whose invitation email expired still has to join the company, so keep the invitation in the link
-      const invite = new URLSearchParams(location.search).get("invite");
-      // Keep the slash: without it the address misses the allowed https://biz.takken-drill.com/** and the link opens takken-drill.com
-      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/${invite ? `?invite=${encodeURIComponent(invite)}` : ""}` });
-      if (error) throw new Error(error.status === 429 ? "mail limit" : error.message);
-    },
-    async setPassword(password) {
-      const { error } = await sb.auth.updateUser({ password });
-      if (error) throw new Error(error.code === "same_password" || error.code === "weak_password" ? error.code : error.message);
-      needPassword(false);
-    },
+    async signOut() { await sb.auth.signOut({ scope: "local" }); me = null; },
 
     async employees() { dashP = dashboard(); return (await dashP).rows; },
     async exports() { return (await (dashP ??= dashboard())).exports; },
@@ -147,10 +150,6 @@ export async function createLiveBackend(url: string, key: string): Promise<Backe
     async startBilling(method) { return (await fn<{ url: string | null }>("biz-billing", { action: "start", method })).url; },
     async billingPortal() { return (await fn<{ url: string }>("biz-billing", { action: "portal" })).url; },
 
-    async operatorSignIn(email, password) {
-      const { error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) throw new Error(error.message);
-    },
     async overview() {
       const { data } = await sb.auth.getSession();
       if (!data.session) throw new Error("login");

@@ -155,6 +155,36 @@ alter table public.operators enable row level security;
 revoke all on public.operators from anon, authenticated;
 grant select on public.operators to service_role;
 
+-- ---------- Sign-in codes ----------
+-- Requests from the last hour only, to limit how many emails one address can be sent (functions/login-code)
+create table if not exists public.login_requests (
+  email text not null,
+  sent_at timestamptz not null default now()
+);
+create index if not exists login_requests_email_idx on public.login_requests (email);
+alter table public.login_requests enable row level security;
+revoke all on public.login_requests from anon, authenticated;
+
+-- 'ok' = send a code, 'unknown' = not registered (say nothing to the person), 'wait' = too many requests
+create or replace function public.request_login_code(addr text) returns text
+language plpgsql security definer set search_path = '' as $$
+begin
+  addr := lower(trim(addr));
+  perform pg_advisory_xact_lock(hashtext('login:' || addr));
+  delete from public.login_requests where sent_at < now() - interval '1 hour';
+  if (select count(*) >= 5 or coalesce(max(sent_at) > now() - interval '1 minute', false) from public.login_requests where email = addr) then
+    return 'wait';
+  end if;
+  insert into public.login_requests (email) values (addr);
+  if exists (select 1 from public.invitations i where i.email = addr and i.accepted_at is null and i.expires_at > now())
+    or exists (select 1 from auth.users u where lower(u.email) = addr
+      and (exists (select 1 from public.company_members m where m.user_id = u.id) or exists (select 1 from public.operators o where o.user_id = u.id)))
+  then return 'ok'; end if;
+  return 'unknown';
+end $$;
+revoke execute on function public.request_login_code(text) from public, anon, authenticated;
+grant execute on function public.request_login_code(text) to service_role;
+
 -- ---------- Employees who leave ----------
 -- Removes them and everything about their study. Awards stay as the company's payment record, so the
 -- name, department and employee number are copied onto them (a CSV can still be downloaded again).

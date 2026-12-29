@@ -1,9 +1,10 @@
 // Inviting employees, joining a company, and removing employees who leave.
-//   { action: "create", email, name, department?, employeeNo?, role? } (admin): sends Supabase's invite email
+//   { action: "create", email, name, department?, employeeNo?, role? } (admin): emails the link to join
 //   { action: "remove", id }                           (admin): deletes their study data, keeps paid awards
 //   { action: "accept", token }                         (the invited user, after signing in)
 import { cleanEmployeeNo } from "../_shared/core/payout.ts";
 import { caller, HttpError, serve } from "../_shared/http.ts";
+import { sendMail } from "../_shared/mail.ts";
 import { syncHeadcount } from "../_shared/stripe.ts";
 
 serve(async (req, body, db) => {
@@ -28,9 +29,19 @@ serve(async (req, body, db) => {
     }).select("token").single();
     if (error) throw error;
     const site = Deno.env.get("SITE_URL") ?? "http://localhost:5180";
-    const { error: mailError } = await db.auth.admin.inviteUserByEmail(email, { redirectTo: `${site}/?invite=${inv.token}` });
-    // An existing account cannot be "invited" again; they can still join with the link
-    return { link: `${site}/?invite=${inv.token}`, emailed: !mailError };
+    const link = `${site}/?invite=${inv.token}`;
+    const { data: company } = await db.from("companies").select("name").eq("id", me.companyId).single();
+    // The link does not sign anyone in: joining needs a sign-in with the invited address (see accept)
+    const emailed = await sendMail(email, `${company?.name ?? "会社"} から「宅建過去問ドリル」への招待`, [
+      `${name} 様`, "",
+      `${company?.name ?? "会社"} から、宅建の過去問ドリルに招待されました。`,
+      "次のリンクを開いて、このメールが届いたアドレスでログインしてください（14日間有効）。",
+      "", link, "",
+      "・Googleアカウントのアドレスなら「Googleでログイン」、それ以外の方はメールで届く確認コードで入れます。",
+      "・パスワードを決める必要はありません。",
+      "", "心当たりがないときは、このメールは無視してください。",
+    ]).then(() => true, (e) => { console.error("invite mail", e); return false; });
+    return { link, emailed };
   }
 
   if (body.action === "remove") {

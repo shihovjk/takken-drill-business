@@ -63,12 +63,13 @@ export interface Backend {
   readonly mode: "demo" | "live";
   session(): Promise<Session | null>;
   sampleEmail(role: Role): string | null; // an address to try when there is no real sign-in (offline)
-  signIn(email: string, password: string, role: Role): Promise<Session>;
+  // Sign-in: Google (leaves the page and comes back), or a one-time code by email. Nobody has a password.
+  signInWithGoogle(target: Role | "invited" | "operator"): Promise<void>;
+  sendCode(email: string): Promise<void>;
+  verifyCode(email: string, code: string): Promise<void>;
+  enter(role: Role | null): Promise<Session>; // after signing in: joins through an invitation, and checks the role that was chosen
+  arrival(): { problem: string | null; role: Role | null; invited: boolean }; // how this page was opened: back from Google, or an invitation
   signOut(): Promise<void>;
-  // From an email link: "set" = signed in by it and must choose a password now, "expired" = the link no longer works
-  passwordStep(): Promise<"set" | "expired" | null>;
-  sendPasswordReset(email: string): Promise<void>;
-  setPassword(password: string): Promise<void>;
 
   // Admin
   employees(): Promise<EmployeeRow[]>;
@@ -91,7 +92,6 @@ export interface Backend {
   billingPortal(): Promise<string | null>;
 
   // The operator of this service (/?operator)
-  operatorSignIn(email: string, password: string): Promise<void>;
   overview(): Promise<Overview>;
 
   // Employee

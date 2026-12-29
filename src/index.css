@@ -231,3 +231,9 @@ table.pace td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .op-table th, .op-table td { padding: 10px 10px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .op-table .muted, .op-table .lo { font-size: 12px; }
 .op-table .num { font-variant-numeric: tabular-nums; }
+
+/* Google, or a code by email */
+.google-btn { width: 100%; justify-content: center; gap: 10px; padding: 11px 14px; font-weight: 600; }
+.or { display: flex; align-items: center; gap: 10px; margin: 18px 0 12px; color: var(--muted); font-size: 12px; }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.code-input { font-size: 20px; letter-spacing: .25em; font-variant-numeric: tabular-nums; }
